@@ -80,7 +80,7 @@
 .dialog-body { overflow-y: auto; padding: 8px 18px 20px; }
 .dialog-body h3 { margin: 10px 0 4px; }
 .dialog-body h4 { margin: 18px 0 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.dialog-body select, .field input { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line);
+.dialog-body select, .field input, .model-picker input[type="search"] { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line);
                                     background: var(--bubble); color: var(--ink); }
 .settings-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .field { display: flex; align-items: center; gap: 10px; width: 100%; }
@@ -190,3 +190,30 @@
 .note-drop { border: 0; background: transparent; color: var(--muted); padding: 6px 8px; cursor: pointer; border-radius: 8px; }
 .note-drop:hover { color: #b4512d; }
 .note-none { color: var(--muted); font-size: .85rem; padding: 4px 8px; }
+
+/* the model a bot thinks with: cards, as dsh-llm-roster shows them (settings.js modelCards) */
+.model-picker { display: flex; flex-direction: column; gap: 8px; }
+.model-note { margin: 0; font-size: .85rem; }
+.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; max-height: 360px;
+              overflow-y: auto; padding: 2px; }
+.model-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px; border-radius: 14px;
+              border: 1px solid var(--line); background: var(--paper); color: inherit; font: inherit; text-align: center;
+              cursor: pointer; min-width: 0; }
+.model-card:hover:not(:disabled) { background: var(--panel); }
+.model-card.is-on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+.model-card:disabled { cursor: default; opacity: .7; }
+.model-face { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+              background: var(--panel); font-weight: 900; font-size: 1.3rem; color: var(--muted); flex: 0 0 auto;
+              box-shadow: 0 0 0 2px var(--line); }
+.model-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.model-face.is-SR { box-shadow: 0 0 0 2px #5b8fd8; }
+.model-face.is-SSR { box-shadow: 0 0 0 2px #a46ad8; }
+.model-face.is-UR { box-shadow: 0 0 0 2px #e0a33a; }
+.model-text { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+.model-character { font-weight: 800; font-size: .82rem; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-name { font-weight: 700; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-way { color: var(--muted); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.model-ways:empty { display: none; }
+.model-ways-label { font-weight: 800; font-size: .85rem; margin-right: 2px; }
+.avatar.is-face img { object-position: 50% 15%; }

@@ -131,15 +131,20 @@ export async function dshBrain (ctx, options) {
     sync,
     bots: () => [...bots.values()].map(({ name, display, description }) => ({ name, display, description })),
 
-    /** The models DSH offers (every provider's catalog), for a bot to think with. */
+    /** The models DSH offers (every provider's catalog), for a bot to think with. `kind`: how DSH reaches it, as the
+     * roster tells them apart: the DeepSeek account, an API key (a provider of Models & keys), or a plugin's own sign-in. */
     async models () {
       const llm = ctx.llm
       if (!llm?.listProviders) return []
+      let keyed = new Set()
+      try { keyed = new Set((llm.listConfigurableProviders?.() ?? []).map(entry => entry.provider)) } catch { /* none known */ }
+      const kindOf = provider => provider === 'deepseek-account' ? 'account' : keyed.has(provider) ? 'key' : 'plugin'
       const found = []
       for (const provider of llm.listProviders()) {
         try {
           for (const model of await llm.listModels(provider.id)) {
-            found.push({ provider: provider.id, providerName: provider.name, model: model.id, name: model.name || model.id })
+            found.push({ provider: provider.id, providerName: provider.name, model: model.id, name: model.name || model.id,
+              kind: kindOf(provider.id) })
           }
         } catch (error) { log('models_failed', { provider: provider.id, error: String(error?.message || error) }) }
       }
@@ -173,6 +178,14 @@ export async function dshBrain (ctx, options) {
       let selection = agent.model?.current?.() ?? (bot.model?.provider ? bot.model : null)
       if (!selection) { try { selection = ctx.agentDefaultModel?.currentSelection?.() } catch { /* none */ } }
       return { text: reply, data: selection?.model ? { provider: selection.provider, model: selection.model } : {} }
+    },
+
+    /** DSH's default model, which a bot with none of its own thinks with: { provider, model }, or null. */
+    defaultModel () {
+      try {
+        const selection = ctx.agentDefaultModel?.currentSelection?.()
+        return selection?.model ? { provider: selection.provider, model: selection.model } : null
+      } catch { return null }
     },
 
     /** A bot forgot someone: its session with them is let go (a new one starts on its next turn). */

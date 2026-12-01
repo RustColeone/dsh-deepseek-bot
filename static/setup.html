@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
-  <title>Set up · {{title}}</title>
+  <title data-i18n="setup.pageTitle" data-i18n-name="{{title}}">Set up · {{title}}</title>
+  <script src="static/i18n.js"></script>
   <script src="static/prefs.js"></script>
   <link rel="stylesheet" href="static/style.css">
   <link rel="stylesheet" href="static/hub.css">
@@ -14,19 +15,22 @@
 <body class="login-body">
   <form class="login" id="sign-in" data-api="api/setup">
     <div class="login-mark">🛰️</div>
-    <h1>Set up {{title}}</h1>
-    <p>Make the owner's account. The setup code is on the computer the hub runs on: in its console, and in the file
+    <h1 data-i18n="setup.heading" data-i18n-name="{{title}}">Set up {{title}}</h1>
+    <p data-i18n-html="setup.lead">Make the owner's account. The setup code is on the computer the hub runs on: in its console, and in the file
       <code>setup-code.txt</code> in the hub's data folder (with DSH, <code>.dsh\dsh-hub\hub</code> in your home folder).</p>
     <input type="text" name="code" autofocus autocomplete="off" autocapitalize="characters" spellcheck="false"
-           placeholder="Setup code (XXXX-XXXX-XXXX)" aria-label="Setup code" required>
+           placeholder="Setup code (XXXX-XXXX-XXXX)" aria-label="Setup code"
+           data-i18n-placeholder="setup.codePlaceholder" data-i18n-aria-label="setup.code" required>
     <input type="text" name="name" autocomplete="username" autocapitalize="none" spellcheck="false"
-           placeholder="Your name" aria-label="Your name" required>
+           placeholder="Your name" aria-label="Your name" data-i18n-placeholder="setup.name" data-i18n-aria-label="setup.name" required>
     <input type="password" name="password" autocomplete="new-password" placeholder="Password (10+ characters)"
-           aria-label="Password" minlength="10" required>
-    <input type="password" name="again" autocomplete="new-password" placeholder="Password again" aria-label="Password again" required>
-    <button type="submit">Make the account</button>
+           aria-label="Password" data-i18n-placeholder="setup.passwordPlaceholder" data-i18n-aria-label="common.password"
+           minlength="10" required>
+    <input type="password" name="again" autocomplete="new-password" placeholder="Password again" aria-label="Password again"
+           data-i18n-placeholder="setup.again" data-i18n-aria-label="setup.again" required>
+    <button type="submit" data-i18n="setup.submit">Make the account</button>
     <p class="login-error" id="error" role="alert"></p>
-    <p class="login-note" id="insecure" hidden>⚠️ This page isn't on https or your home network: your password crosses
+    <p class="login-note" id="insecure" data-i18n="insecure" hidden>⚠️ This page isn't on https or your home network: your password crosses
       the internet readable. Prefer Tailscale or WireGuard.</p>
   </form>
 </body>

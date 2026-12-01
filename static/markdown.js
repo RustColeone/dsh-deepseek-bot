@@ -49,7 +49,7 @@
     text = text.replace(/(^|\n)[ \t]*```([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:\n[ \t]*```[ \t]*(?=\n|$)|$)/g,
       (match, before, lang, code) => before + block(
         `<pre class="code"><div class="code-head"><span>${escape(lang || "code")}</span>` +
-        `<button type="button" class="copy">Copy</button></div><code>${escape(code)}</code></pre>`));
+        `<button type="button" class="copy">${escape(window.hubI18n ? window.hubI18n.t("copy") : "Copy")}</button></div><code>${escape(code)}</code></pre>`));
     text = text.replace(/`([^`\n]+)`/g, (match, code) => keep(`<code>${escape(code)}</code>`));
     if (names.length) {
       const pattern = new RegExp(`(^|[^\\w@])@(${names.map(regexEscape).join("|")})(?![\\w])`, "gi");

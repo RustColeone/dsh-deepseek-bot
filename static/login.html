@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
-  <title>Sign in · {{title}}</title>
+  <title data-i18n="login.pageTitle" data-i18n-name="{{title}}">Sign in · {{title}}</title>
+  <script src="static/i18n.js"></script>
   <script src="static/prefs.js"></script>
   <link rel="stylesheet" href="static/style.css">
   <link rel="stylesheet" href="static/hub.css">
@@ -15,13 +16,14 @@
   <form class="login" id="sign-in" data-api="api/login">
     <div class="login-mark">🛰️</div>
     <h1>{{title}}</h1>
-    <p>Sign in to talk to your hub.</p>
+    <p data-i18n="login.lead">Sign in to talk to your hub.</p>
     <input type="text" name="name" autofocus autocomplete="username" autocapitalize="none" spellcheck="false"
-           placeholder="Name" aria-label="Name" required>
-    <input type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
-    <button type="submit">Sign in</button>
+           placeholder="Name" aria-label="Name" data-i18n-placeholder="common.name" data-i18n-aria-label="common.name" required>
+    <input type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password"
+           data-i18n-placeholder="common.password" data-i18n-aria-label="common.password" required>
+    <button type="submit" data-i18n="login.submit">Sign in</button>
     <p class="login-error" id="error" role="alert"></p>
-    <p class="login-note" id="insecure" hidden>⚠️ This page isn't on https or your home network: your password crosses
+    <p class="login-note" id="insecure" data-i18n="insecure" hidden>⚠️ This page isn't on https or your home network: your password crosses
       the internet readable. Prefer Tailscale or WireGuard.</p>
   </form>
 </body>

@@ -61,14 +61,14 @@ account; a bot living on the ROG thinks on the ROG's.
 In the DSH desktop app: **Plugins → Add plugin**, and give it this address, which needs nothing else on the computer:
 
 ```
-https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.2.tar.gz
+https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.3.tar.gz
 ```
 
 Or on the command line (the desktop app's is
 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`, and it brings its own Node):
 
 ```
-dsh plugin --profile desktop add https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.2.tar.gz
+dsh plugin --profile desktop add https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.3.tar.gz
 ```
 
 A release's address never changes what it installs; a newer release is installed by removing this one and adding
@@ -117,11 +117,15 @@ shipped `web` profile: `dsh hub --from-default-profile web --dump-config`, then 
 
 The owner makes and changes the bots on the page: ⚙️ Settings → **Bots**. Each one has:
 
-- **A name and a picture** (uploaded; without one it shows its initial).
+- **A name and a picture** (uploaded; without one, its model's character from
+  [dsh-llm-roster](https://github.com/RustColeone/dsh-llm-roster) when that is installed in DSH, else its initial).
 - **A personality**, started from a preset (Assistant, Coder, Study buddy, Video helper, Translator) or written from
   scratch. A preset only fills the text in; it is the bot's to change from then on.
 - **A model** to think with, from the models DSH offers (every provider it has: DeepSeek, and whatever other
-  plugins add), or DSH's default.
+  plugins add), or DSH's default. They are cards, as dsh-llm-roster shows them: one per model however many ways DSH
+  reaches it (the DeepSeek account, an API key, a subscription plugin's own sign-in), with *Through* to pick the way.
+  With the roster installed (0.6 or newer), each card has its model's character, her face and name; the hub asks the
+  roster's `agentAppearance` service, and nothing has to be set up.
 - **Where it lives**: the hub, or one of your computers running DSH (below).
 - **Whether it may use your computers** (still asking first, as each computer's policy says), and **who may chat
   with it**: everyone on the hub, or only you.
@@ -152,6 +156,13 @@ In a bot's own chat, the menu has *🧠 Forget what it knows* (a new session and
 A fresh hub starts with one bot, DeepSeek. Bots listed in the hub profile's config (`bots:`) show on the page too,
 locked: only their picture changes there. An edited bot's next answer, in every chat, is the new one's; its chats
 keep their memory.
+
+### Languages
+
+The page is in English and 中文. It follows DSH's language (Settings → General → Language in DSH), and each account
+can pick its own instead: ⚙️ Settings → Account → Language. With neither, it follows the browser. The hub's own
+sentences (errors, notices in a chat, approval cards) are said in the same language. dsh-hub's settings page inside DSH
+follows DSH's language.
 
 ## Bots that live on your computers
 
@@ -206,6 +217,8 @@ If you're locked out, run `node bin/dsh-hub.js password <name>` on the hub's com
 | [`lib/tools.js`](lib/tools.js) | The computer tools any brain gets: `computers_list`, `computer_run`, `computer_send_file`, `computer_get_file`, `computer_job`, `computer_job_cancel` |
 | [`lib/chat-tools.js`](lib/chat-tools.js) | A bot's look back at its chats with a person: `chat_search`, `chat_read` |
 | [`lib/notes.js`](lib/notes.js) | A bot's notes about a person: `note_write`, `note_remove`, and their text in its system prompt |
+| [`lib/looks.js`](lib/looks.js) | How models and bots look: dsh-llm-roster's characters, when it is installed |
+| [`lib/words.js`](lib/words.js) | The hub's own sentences in English and 中文 (the page's are `static/i18n.js`) |
 | [`lib/nodes.js`](lib/nodes.js) | The hub's side of the nodes: pairing, enrolment, connections, jobs |
 | [`lib/node-agent.js`](lib/node-agent.js) | A node: connects out, describes itself (GPUs, tools), runs commands within its own policy |
 | [`lib/bots.js`](lib/bots.js) | The hub's bots: made on the page or the config's, checked, and who may chat with them |

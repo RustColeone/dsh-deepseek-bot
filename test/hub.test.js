@@ -12,6 +12,7 @@ import { checkPassword, hashPassword, verifyPassword } from '../lib/auth.js'
 import { echoBrain } from '../lib/brain-echo.js'
 import { isHomeHost, isLocalAddress } from '../lib/guard.js'
 import { NodeAgent, enroll, refusal } from '../lib/node-agent.js'
+import { looks } from '../lib/looks.js'
 import { startHub } from '../lib/start.js'
 
 describe('guard', () => {
@@ -116,7 +117,7 @@ function fakeNodeBrain ({ posted, heard }) {
 }
 
 describe('hub', () => {
-  let hub, base, folder, cookie, page, agent
+  let hub, base, folder, cookie, page, agent, roster
   const post = (route, body, headers = {}) => fetch(base + route, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...(cookie ? { Cookie: cookie } : {}), ...headers },
     body: JSON.stringify(body),
@@ -127,7 +128,14 @@ describe('hub', () => {
     const quiet = () => {}
     const log = console.log
     console.log = quiet // the setup code banner
-    hub = await startHub({ folder, host: '127.0.0.1', port: 0, brain: echoBrain(), log: quiet })
+    // dsh-llm-roster's agentAppearance, as a stand-in: the echo model is Whale, at her SSR tier
+    fs.writeFileSync(path.join(folder, 'whale.png'), Buffer.from('89504e470d0a1a0a', 'hex'))
+    roster = { version: 1, listeners: new Set(),
+      of: facts => facts.model === 'echo' ? { character: 'whale', name: 'Whale', names: { zh: '鲸鲸' }, tier: 'high', rarity: 'SSR',
+        tierName: 'Knight', face: 'whale/high.png', art: 'whale/high-card.png', stamp: 's1' } : null,
+      picture: file => file === 'whale/high.png' ? { file: path.join(folder, 'whale.png'), type: 'image/png' } : null,
+      subscribe (listener) { this.listeners.add(listener); return () => this.listeners.delete(listener) } }
+    hub = await startHub({ folder, host: '127.0.0.1', port: 0, brain: echoBrain(), log: quiet, looks: looks(() => roster) })
     console.log = log
     base = `http://127.0.0.1:${hub.port}`
   })
@@ -460,6 +468,53 @@ describe('hub', () => {
     assert.match(done.item.data.output, /· thinking…/)
     const reply = await page.next(event => event.type === 'message' && event.item.kind === 'text', 20000)
     assert.match(reply.item.text, /task heard: count the files/)
+  })
+
+  test('looks from dsh-llm-roster: the models\' characters, and a bot with no picture has its model\'s face', async () => {
+    const settings = await (await fetch(base + '/api/bots', { headers: { Cookie: cookie } })).json()
+    assert.equal(settings.roster, true)
+    const echoModel = settings.models.find(item => item.model === 'echo')
+    assert.equal(echoModel.kind, 'plugin')
+    assert.equal(echoModel.look.character, 'whale')
+    assert.match(echoModel.look.face, /^api\/looks\/[0-9a-f]{24}\?v=s1$/)
+    assert.equal(settings.defaultModel.look.names.zh, '鲸鲸')
+    const echo = settings.bots.find(bot => bot.name === 'echo')
+    assert.equal(echo.face, echoModel.look.face) // it thinks with DSH's default model, which is Whale
+    const picture = await fetch(`${base}/${echo.face}`, { headers: { Cookie: cookie } })
+    assert.equal(picture.status, 200)
+    assert.equal(picture.headers.get('content-type'), 'image/png')
+    assert.equal((await fetch(`${base}/${echo.face}`)).status, 401) // signed in only
+    assert.equal((await fetch(`${base}/api/looks/${'0'.repeat(24)}`, { headers: { Cookie: cookie } })).status, 404) // only what the roster named
+    // the roster's looks changed (another art pack): pages get the bots again
+    for (const listener of roster.listeners) listener()
+    const bots = await page.next(event => event.type === 'bots')
+    assert.equal(bots.bots.find(bot => bot.name === 'echo').face, echo.face)
+  })
+
+  test('languages: the account\'s own, else DSH\'s; the hub\'s own sentences said in it', async () => {
+    hub.hub.setDshLanguage('zh-CN')
+    const told = await page.next(event => event.type === 'language' && event.dsh === 'zh')
+    assert.equal(told.own, null)
+    page.send({ type: 'language', own: 'en' })
+    await page.next(event => event.type === 'language' && event.own === 'en')
+    // an error: in the language its page says it shows, else the account's
+    const wrong = await (await post('/api/password', { current: 'not it', next: 'a newer long password' }, { 'X-Hub-Lang': 'zh' })).json()
+    assert.equal(wrong.error, '当前密码不对。')
+    const missing = await (await fetch(`${base}/api/history?conversation=nope`, { headers: { Cookie: cookie } })).json()
+    assert.equal(missing.error, 'No such chat.')
+    // what the hub puts in a chat: in the account's language
+    page.send({ type: 'language', own: 'zh' })
+    await page.next(event => event.type === 'language' && event.own === 'zh')
+    page.send({ type: 'send', conversation: 'chat-rog', id: 'l1', text: 'please ask first' })
+    const card = await page.next(event => event.type === 'message' && event.item.kind === 'approval', 20000)
+    assert.equal(card.item.data.title, '允许 ROG 在 Test PC 上使用 pwsh 吗？')
+    page.send({ type: 'decide', message: card.item.id, decision: 'denied' })
+    await page.next(event => event.type === 'message' && event.item.kind === 'text' && event.item.conversation === 'chat-rog', 20000)
+    page.send({ type: 'language', own: null })
+    await page.next(event => event.type === 'language' && event.own === null && event.dsh === 'zh')
+    // the sign-in page, before anyone signs in: in DSH's language
+    assert.match(await (await fetch(`${base}/login`)).text(), /<html lang="zh">/)
+    hub.hub.setDshLanguage(null)
   })
 
   test('changing the password signs the page out', async () => {

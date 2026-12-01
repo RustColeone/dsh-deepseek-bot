@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
   <title>{{title}}</title>
+  <script src="static/i18n.js"></script>
   <script src="static/prefs.js"></script>
   <link rel="stylesheet" href="static/style.css">
   <link rel="stylesheet" href="static/hub.css">
@@ -23,31 +24,38 @@
     <div class="scrim" id="scrim" hidden></div>
     <aside class="sidebar" id="sidebar" aria-labelledby="chats-title">
       <div class="sidebar-head">
-        <h1 class="sidebar-title" id="chats-title">Chats</h1>
-        <button class="new-chat" id="open-contacts" type="button">Contacts</button>
-        <button class="icon-button only-narrow" id="close-sidebar" type="button" aria-label="Close">✕</button>
+        <h1 class="sidebar-title" id="chats-title" data-i18n="sidebar.chats">Chats</h1>
+        <button class="icon-button" id="open-contacts" type="button" aria-label="Contacts" title="Contacts"
+                data-i18n-aria-label="sidebar.contacts" data-i18n-title="sidebar.contacts"><svg
+          aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/>
+          <circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A5 5 0 0 1 21.5 19"/></svg></button>
+        <button class="icon-button only-narrow" id="close-sidebar" type="button" aria-label="Close"
+                data-i18n-aria-label="common.close">✕</button>
       </div>
       <label class="chat-search">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
              stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <span class="sr-only">Search chats</span>
-        <input type="search" id="chat-search" placeholder="Search chats" autocomplete="off">
+        <span class="sr-only" data-i18n="sidebar.search">Search chats</span>
+        <input type="search" id="chat-search" placeholder="Search chats" autocomplete="off" data-i18n-placeholder="sidebar.search">
       </label>
-      <nav class="chats" id="chats" aria-label="Your chats"></nav>
+      <nav class="chats" id="chats" aria-label="Your chats" data-i18n-aria-label="sidebar.yourChats"></nav>
       <div class="sidebar-foot">
-        <button class="you" id="user-tab" type="button" title="Your account">
+        <button class="you" id="user-tab" type="button" title="Your account" data-i18n-title="sidebar.account">
           <span class="user-face" id="user-face" aria-hidden="true"></span><span class="user-name" id="user-name"></span>
         </button>
-        <button class="icon-button" id="open-settings" type="button" aria-label="Settings" title="Settings">⚙️</button>
+        <button class="icon-button" id="open-settings" type="button" aria-label="Settings" title="Settings"
+                data-i18n-aria-label="sidebar.settings" data-i18n-title="sidebar.settings">⚙️</button>
       </div>
       <div class="resizer" id="resize-sidebar" role="separator" aria-orientation="vertical"
-           title="Drag to resize · double-click to reset"></div>
+           title="Drag to resize · double-click to reset" data-i18n-title="sidebar.resize"></div>
     </aside>
 
     <main class="room">
       <header class="topbar">
         <button class="icon-button" id="toggle-sidebar" type="button" aria-label="Chats" aria-pressed="false"
-                title="Chats"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                title="Chats" data-i18n-aria-label="sidebar.chats" data-i18n-title="sidebar.chats"><svg aria-hidden="true"
+          width="20" height="20" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <div class="chat-faces" id="chat-faces"></div>
         <div class="chat-heading">
@@ -56,7 +64,8 @@
         </div>
         <div class="connection" id="connection" aria-live="polite"></div>
         <button class="icon-button members-button" id="toggle-members" type="button" aria-label="Who and what is here"
-                aria-pressed="false" title="Who and what is here"><svg aria-hidden="true" width="20" height="20"
+                aria-pressed="false" title="Who and what is here" data-i18n-aria-label="topbar.members"
+                data-i18n-title="topbar.members"><svg aria-hidden="true" width="20" height="20"
           viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
           stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/>
           <circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A5 5 0 0 1 21.5 19"/></svg></button>
@@ -66,7 +75,7 @@
         <div class="empty" id="empty">
           <div class="empty-wave">👋</div>
           <div class="empty-title" id="empty-title">Say hello.</div>
-          <div class="empty-text">Just talk. <kbd>@</kbd> someone to ask them, drop a file in, or ask to use one of your computers.</div>
+          <div class="empty-text" data-i18n-html="empty.text">Just talk. <kbd>@</kbd> someone to ask them, drop a file in, or ask to use one of your computers.</div>
         </div>
       </section>
 
@@ -76,39 +85,40 @@
         <div class="palette" id="palette" role="listbox" hidden></div>
         <div class="attachments" id="attachments"></div>
         <div class="composer-row">
-          <label class="icon-button attach" title="Attach files">
+          <label class="icon-button attach" title="Attach files" data-i18n-title="composer.attach">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5"/></svg>
-            <span class="sr-only">Attach files</span><input type="file" id="file-input" multiple hidden>
+            <span class="sr-only" data-i18n="composer.attach">Attach files</span><input type="file" id="file-input" multiple hidden>
           </label>
-          <textarea id="input" rows="1" placeholder="Message…" aria-label="Message"></textarea>
-          <button class="send" id="send" type="submit">Send</button>
+          <textarea id="input" rows="1" placeholder="Message…" aria-label="Message" data-i18n-aria-label="composer.message"></textarea>
+          <button class="send" id="send" type="submit" data-i18n="composer.send">Send</button>
         </div>
       </form>
     </main>
 
-    <aside class="members" id="members" aria-label="Who and what is here">
+    <aside class="members" id="members" aria-label="Who and what is here" data-i18n-aria-label="topbar.members">
       <div class="members-head">
         <span id="members-title">In this chat</span>
-        <button class="icon-button only-narrow" id="close-members" type="button" aria-label="Close">✕</button>
+        <button class="icon-button only-narrow" id="close-members" type="button" aria-label="Close"
+                data-i18n-aria-label="common.close">✕</button>
       </div>
       <div class="member-list" id="member-list"></div>
       <div class="notes" id="notes" hidden>
         <div class="members-head notes-head">
           <span id="notes-title">Notes about you</span>
-          <button class="small-button" id="add-note" type="button">＋ Add</button>
+          <button class="small-button" id="add-note" type="button" data-i18n="common.add">＋ Add</button>
         </div>
         <ul class="note-list" id="note-list"></ul>
       </div>
       <div class="computers" id="computers" hidden>
         <div class="members-head computers-head">
-          <span>Computers</span>
-          <button class="small-button" id="add-computer" type="button">＋ Add</button>
+          <span data-i18n="computers.title">Computers</span>
+          <button class="small-button" id="add-computer" type="button" data-i18n="common.add">＋ Add</button>
         </div>
         <div class="computer-list" id="computer-list"></div>
       </div>
       <div class="resizer" id="resize-members" role="separator" aria-orientation="vertical"
-           title="Drag to resize · double-click to reset"></div>
+           title="Drag to resize · double-click to reset" data-i18n-title="sidebar.resize"></div>
     </aside>
   </div>
   <div class="menu" id="chat-menu" role="menu" hidden></div>
@@ -116,13 +126,13 @@
   <div class="picker" id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
     <div class="picker-card">
       <div class="picker-head">
-        <div class="picker-title" id="picker-title">Contacts</div>
-        <button class="icon-button" id="picker-close" type="button" aria-label="Close">✕</button>
+        <div class="picker-title" id="picker-title" data-i18n="contacts.title">Contacts</div>
+        <button class="icon-button" id="picker-close" type="button" aria-label="Close" data-i18n-aria-label="common.close">✕</button>
       </div>
       <div class="picker-hint" id="picker-hint"></div>
       <div class="picker-list" id="picker-list" role="list"></div>
       <div class="picker-actions" id="picker-actions" hidden>
-        <button class="picker-cancel" id="picker-clear" type="button">Cancel</button>
+        <button class="picker-cancel" id="picker-clear" type="button" data-i18n="common.cancel">Cancel</button>
         <button class="picker-start" id="picker-start" type="button">Group chat</button>
       </div>
     </div>
@@ -130,8 +140,8 @@
   <div class="dialog" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="dialog-card">
       <div class="dialog-head">
-        <h2 id="settings-title">Settings</h2>
-        <button class="icon-button" id="settings-close" type="button" aria-label="Close">✕</button>
+        <h2 id="settings-title" data-i18n="settings.title">Settings</h2>
+        <button class="icon-button" id="settings-close" type="button" aria-label="Close" data-i18n-aria-label="common.close">✕</button>
       </div>
       <nav class="tabs" id="settings-tabs" role="tablist"></nav>
       <div class="dialog-body" id="settings-body"></div>

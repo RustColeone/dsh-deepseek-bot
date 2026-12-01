@@ -23,6 +23,14 @@
     search: "", maxUploadMB: 2048,
   };
   window.hubState = state;
+  // the page's words (static/i18n.js): every text is looked up when it is drawn, so a change of language draws again
+  const i18n = window.hubI18n;
+  const t = i18n.t;
+  const listOf = (names) => names.join(t("common.listSeparator"));
+  const roleName = (role) => (role === "owner" || role === "member" ? t(`role.${role}`) : role);
+  /** The language: the account's own, else DSH's, else the browser's (hello and language events say the first two). */
+  let languages = { own: null, dsh: null };
+  window.hubLanguage = () => ({ ...languages, locale: i18n.locale, browser: i18n.browser() });
   const messages = $("#messages");
   const input = $("#input");
   const touch = window.matchMedia("(pointer: coarse)").matches;
@@ -44,14 +52,17 @@
     return node;
   }
   const initial = (name) => (String(name || "?").trim().charAt(0) || "?").toUpperCase();
-  /** A face: the bot's picture when it has one (`picture`: a file id, else looked up by its name), else its initial. */
-  function avatar(name, key = keyOf(name), picture = state.bots?.find((bot) => bot.display === name)?.picture) {
+  /** A face: the bot's picture when it has one (`picture`: a file id, else looked up by its name), else its model's
+   * character from the roster (`face`: an address, when dsh-llm-roster is installed), else its initial. */
+  function avatar(name, key = keyOf(name), picture = state.bots?.find((bot) => bot.display === name)?.picture,
+    face = picture ? null : state.bots?.find((bot) => bot.display === name)?.face) {
     const node = paint(make("div", "avatar"), key);
-    if (picture) {
+    if (picture || face) {
       const image = make("img");
       image.alt = "";
-      image.src = `files/${picture}`;
+      image.src = picture ? `files/${picture}` : face;
       node.classList.add("has-picture");
+      if (!picture) node.classList.add("is-face");
       node.append(image);
     } else {
       node.textContent = initial(name);
@@ -63,7 +74,9 @@
   const botsOf = (chat) => (chat?.bots ? state.bots.filter((bot) => chat.bots.includes(bot.name)) : state.bots);
   /** A bot's own chat (it alone) goes by the bot's name, as it is now; a group chat by its title. */
   const ownBot = (chat) => (chat?.bots?.length === 1 ? state.bots.find((bot) => bot.name === chat.bots[0]) : null);
-  const nameOf = (chat) => ownBot(chat)?.display || chat?.title || chat?.id || "Chat";
+  // the hub names a chat "New chat" or "First chat" until its first message: shown in the page's language
+  const titleOf = (title) => (title === "New chat" ? t("chat.newGroup") : title === "First chat" ? t("chat.first") : title);
+  const nameOf = (chat) => ownBot(chat)?.display || titleOf(chat?.title) || chat?.id || t("chat.fallback");
   const botByDisplay = (display) => state.bots.find((bot) => bot.display === display);
 
   // ---- panels: chats on the left, who and what is here on the right ---------------------------------
@@ -145,20 +158,20 @@
     const chat = chatOf(state.current);
     const members = botsOf(chat);
     const busy = new Set([...state.progress.values()].filter((run) => run.conversation === state.current).map((run) => run.speaker));
-    $("#members-title").textContent = members.length === 1 ? "In this chat" : `In this chat — ${members.length}`;
+    $("#members-title").textContent = members.length === 1 ? t("members.title") : t("members.titleCount", { count: members.length });
     for (const bot of members) {
       const card = paint(make("div", "member-card"), keyOf(bot.display));
       const member = paint(make("button", "member"), keyOf(bot.display));
       member.type = "button";
-      member.title = members.length > 1 ? `Mention @${bot.display}` : bot.description || "";
+      member.title = members.length > 1 ? t("members.mention", { name: bot.display }) : bot.description || "";
       if (busy.has(bot.display)) member.classList.add("is-typing");
       const face = make("div", "member-face");
       face.append(avatar(bot.display), presence(bot));
       const status = statusOf(bot);
       const text = make("div", "member-text");
       text.append(make("div", "member-name", bot.display),
-        make("div", "member-status", busy.has(bot.display) ? "working…" : status === "busy" ? "working in another chat…"
-          : status === "offline" ? `offline · lives on ${bot.home}` : bot.description || "here"));
+        make("div", "member-status", busy.has(bot.display) ? t("members.working") : status === "busy" ? t("members.workingElsewhere")
+          : status === "offline" ? t("members.livesOnOffline", { home: bot.home }) : bot.description || t("members.here")));
     if (bot.home && !bot.online) member.classList.add("is-offline");
       member.append(face, text);
       member.onclick = () => { if (members.length > 1) mention(bot.display); if (level() === "narrow") setPanel("members", false); };
@@ -167,7 +180,7 @@
       if (members.length > 1) {
         const direct = make("button", "member-dm", "💬");
         direct.type = "button";
-        direct.title = `Message ${bot.display} alone`;
+        direct.title = t("members.alone", { name: bot.display });
         direct.setAttribute("aria-label", direct.title);
         direct.onclick = () => { chatWith(bot.name); if (level() === "narrow") setPanel("members", false); };
         row.append(direct);
@@ -176,12 +189,12 @@
       list.append(card);
     }
     const you = make("div", "members-you");
-    you.append(make("div", "members-subhead", "You"));
+    you.append(make("div", "members-subhead", t("members.you")));
     const me = paint(make("div", "member is-you"), "you");
     const face = make("div", "member-face");
     face.append(avatar(state.user.name, "you"), make("span", "presence"));
     const text = make("div", "member-text");
-    text.append(make("div", "member-name", state.user.name), make("div", "member-status", state.user.role));
+    text.append(make("div", "member-name", state.user.name), make("div", "member-status", roleName(state.user.role)));
     me.append(face, text);
     you.append(me);
     list.append(you);
@@ -197,29 +210,29 @@
     if (!bot) return;
     if (!notesFor.has(bot.name)) { notesFor.set(bot.name, null); transmit({ type: "notes", bot: bot.name }); }
     const notes = notesFor.get(bot.name);
-    $("#notes-title").textContent = `${bot.display}'s notes about you`;
+    $("#notes-title").textContent = t("notes.titleOf", { name: bot.display });
     const list = $("#note-list");
     list.replaceChildren();
     if (!notes) return;
     if (!notes.length) {
-      list.append(make("li", "note-none", `None yet. ${bot.display} writes down what's worth keeping as you chat, or add one yourself.`));
+      list.append(make("li", "note-none", t("notes.none", { name: bot.display })));
       return;
     }
     for (const note of notes) {
       const item = make("li", "note");
       const text = make("button", "note-text", note.text);
       text.type = "button";
-      text.title = "Change it";
+      text.title = t("notes.change");
       text.onclick = () => {
-        const changed = prompt(`Change this note of ${bot.display}'s:`, note.text);
+        const changed = prompt(t("notes.changePrompt", { name: bot.display }), note.text);
         if (changed != null && changed.trim() && changed.trim() !== note.text) {
           transmit({ type: "notes", bot: bot.name, change: "write", id: note.id, text: changed.trim() });
         }
       };
       const drop = make("button", "note-drop", "✕");
       drop.type = "button";
-      drop.title = "Remove it";
-      drop.setAttribute("aria-label", `Remove: ${note.text}`);
+      drop.title = t("notes.remove");
+      drop.setAttribute("aria-label", t("notes.removeLabel", { text: note.text }));
       drop.onclick = () => transmit({ type: "notes", bot: bot.name, change: "remove", id: note.id });
       item.append(text, drop);
       list.append(item);
@@ -228,7 +241,7 @@
   $("#add-note").onclick = () => {
     const bot = ownBot(chatOf(state.current));
     if (!bot) return;
-    const text = prompt(`A note for ${bot.display} to keep about you:`);
+    const text = prompt(t("notes.addPrompt", { name: bot.display }));
     if (text && text.trim()) transmit({ type: "notes", bot: bot.name, change: "write", text: text.trim() });
   };
 
@@ -240,22 +253,24 @@
     const list = $("#computer-list");
     list.replaceChildren();
     if (!state.nodes.length) {
-      list.append(make("div", "computer-none", "No computer has joined yet. Add one, then ask in any chat: “run nvidia-smi on my PC”."));
+      list.append(make("div", "computer-none", t("computers.none")));
       return;
     }
     for (const node of state.nodes) {
       const row = make("button", `computer${node.online ? " is-online" : ""}`);
       row.type = "button";
-      row.title = "Settings for this computer";
+      row.title = t("computers.settings");
       const dot = make("span", "computer-dot");
       const text = make("span", "computer-text");
       const info = node.info || {};
       text.append(make("span", "computer-name", node.name),
-        make("span", "computer-info", [node.online ? "online" : "offline", info.os || info.platform, gpuText(info)]
+        make("span", "computer-info", [node.online ? t("common.online") : t("common.offline"), info.os || info.platform, gpuText(info)]
           .filter(Boolean).join(" · ")));
       row.append(dot, text);
-      if (node.running) row.append(make("span", "computer-jobs", `${node.running} running`));
-      if (node.policy !== "ask") row.append(make("span", `computer-policy policy-${node.policy}`, node.policy === "always" ? "auto" : "off"));
+      if (node.running) row.append(make("span", "computer-jobs", t("computers.running", { count: node.running })));
+      if (node.policy !== "ask") {
+        row.append(make("span", `computer-policy policy-${node.policy}`, node.policy === "always" ? t("computers.auto") : t("computers.off")));
+      }
       row.onclick = () => window.hubSettings?.open("computers");
       list.append(row);
     }
@@ -279,7 +294,8 @@
   function presence(bot) {
     const status = statusOf(bot);
     const dot = make("span", `presence is-${status}`);
-    dot.title = status === "busy" ? "working on something" : status === "offline" ? `offline · lives on ${bot.home}` : "online";
+    dot.title = status === "busy" ? t("presence.busy") : status === "offline" ? t("members.livesOnOffline", { home: bot.home })
+      : t("common.online");
     return dot;
   }
   // progress streams many times a second: the dots are drawn again only when who is busy changes
@@ -295,15 +311,15 @@
   }
   function lastLine(chat) {
     const last = chat.last;
-    if (!last) return botsOf(chat).length === 1 ? "Say hello" : `${botsOf(chat).length} bots`;
-    if (last.kind === "user") return `You: ${last.text}`;
+    if (!last) return botsOf(chat).length === 1 ? t("chat.sayHello") : t("chat.botCount", { count: botsOf(chat).length });
+    if (last.kind === "user") return t("chat.youSaid", { text: last.text });
     return botsOf(chat).length === 1 || !last.speaker ? last.text : `${last.speaker}: ${last.text}`;
   }
   function renderChats() {
     const list = $("#chats");
     list.replaceChildren();
     const query = state.search.trim().toLowerCase();
-    const matches = (chat) => !query || [chat.title, ...botsOf(chat).map((bot) => bot.display), chat.last?.text || ""]
+    const matches = (chat) => !query || [chat.title, nameOf(chat), ...botsOf(chat).map((bot) => bot.display), chat.last?.text || ""]
       .join(" ").toLowerCase().includes(query);
     for (const chat of state.conversations.filter(matches)) {
       const item = make("div", "chat" + (chat.id === state.current ? " is-current" : ""));
@@ -311,13 +327,13 @@
       item.dataset.id = chat.id;
       const opener = make("button", "chat-open");
       opener.type = "button";
-      opener.title = botsOf(chat).map((bot) => bot.display).join(", ");
+      opener.title = listOf(botsOf(chat).map((bot) => bot.display));
       if (chat.id === state.current) opener.setAttribute("aria-current", "true");
       opener.onclick = () => { open(chat.id); if (level() === "narrow") setPanel("sidebar", false); };
       const text = make("span", "chat-text");
       const top = make("span", "chat-top");
       top.append(make("strong", "chat-name", nameOf(chat)),
-        make("span", "chat-side", botsOf(chat).length > 1 ? "group" : ""));
+        make("span", "chat-side", botsOf(chat).length > 1 ? t("chat.group") : ""));
       text.append(top, make("span", "chat-last", lastLine(chat)));
       opener.append(chatFaces(chat), text);
       item.append(opener);
@@ -325,7 +341,7 @@
       if (state.unread.has(chat.id)) item.append(make("span", "dot"));
       const more = make("button", "chat-more", "⋯");
       more.type = "button";
-      more.title = "Chat options";
+      more.title = t("chat.options");
       more.onclick = (event) => { event.stopPropagation(); showMenu(chat, more); };
       item.append(more);
       item.addEventListener("dragstart", (event) => {
@@ -353,22 +369,24 @@
       });
       list.append(item);
     }
-    if (query && !list.children.length) list.append(make("div", "chats-none", "No chat matches."));
+    if (query && !list.children.length) list.append(make("div", "chats-none", t("sidebar.noMatch")));
     renderHeader();
   }
   function renderHeader() {
     const chat = chatOf(state.current);
     const members = botsOf(chat);
     $("#chat-faces").replaceChildren(chat ? chatFaces(chat) : make("span"));
-    $("#chat-title").textContent = chat ? nameOf(chat) : "Chat";
+    $("#chat-title").textContent = chat ? nameOf(chat) : t("chat.fallback");
     $("#chat-title").classList.toggle("can-rename", Boolean(chat && !ownBot(chat)));
-    $("#chat-title").title = chat && !ownBot(chat) ? "Rename" : "";
-    $("#chat-sub").textContent = members.length === 1 ? `with ${members[0].display}` : members.map((bot) => bot.display).join(", ");
+    $("#chat-title").title = chat && !ownBot(chat) ? t("chat.renameTitle") : "";
+    const names = listOf(members.map((bot) => bot.display));
+    $("#chat-sub").textContent = members.length === 1 ? t("chat.with", { name: members[0].display }) : names;
     document.title = `${chat ? nameOf(chat) + " · " : ""}${state.title}`;
-    $("#empty-title").textContent = members.length === 1 ? `Just you and ${members[0].display}.` : `${members.map((bot) => bot.display).join(", ")} are here.`;
+    $("#empty-title").textContent = members.length === 1 ? t("empty.one", { name: members[0].display }) : t("empty.many", { names });
     // a phone's box is narrow: the hint about @ only where it fits
     const roomy = window.matchMedia("(min-width: 600px)").matches;
-    input.placeholder = members.length === 1 ? `Message ${members[0].display}…` : roomy ? "Message everyone… (@ someone to ask them)" : "Message everyone…";
+    input.placeholder = members.length === 1 ? t("composer.toOne", { name: members[0].display })
+      : roomy ? t("composer.toAllHint") : t("composer.toAll");
   }
   function move(id, target, below) {
     const order = state.conversations.map((chat) => chat.id).filter((item) => item !== id);
@@ -384,10 +402,10 @@
     state.menuFor = chat.id;
     // a bot's own chat keeps its name, and starts over rather than going: its bot is still a contact
     const entries = [
-      ...(ownBot(chat) ? [] : [["✏️ Rename", () => rename(chat)]]),
-      [chat.pinned ? "📌 Unpin" : "📌 Pin to top", () => transmit({ type: "pin", conversation: chat.id, pinned: !chat.pinned })],
-      ...(ownBot(chat) ? [["🧠 Forget what it knows", () => forget(ownBot(chat))]] : []),
-      ownBot(chat) ? ["🧹 Start over", () => remove(chat), "danger"] : ["🗑️ Delete", () => remove(chat), "danger"],
+      ...(ownBot(chat) ? [] : [[t("menu.rename"), () => rename(chat)]]),
+      [chat.pinned ? t("menu.unpin") : t("menu.pin"), () => transmit({ type: "pin", conversation: chat.id, pinned: !chat.pinned })],
+      ...(ownBot(chat) ? [[t("menu.forget"), () => forget(ownBot(chat))]] : []),
+      ownBot(chat) ? [t("menu.startOver"), () => remove(chat), "danger"] : [t("menu.delete"), () => remove(chat), "danger"],
     ];
     for (const [label, action, style] of entries) {
       const item = make("button", "menu-item" + (style ? ` menu-${style}` : ""), label);
@@ -402,22 +420,20 @@
   }
   function hideMenu() { $("#chat-menu").hidden = true; state.menuFor = null; }
   function rename(chat) {
-    const title = prompt("Name this chat", chat.title || "");
+    const title = prompt(t("chat.namePrompt"), titleOf(chat.title) || "");
     if (title && title.trim()) transmit({ type: "rename", conversation: chat.id, title: title.trim() });
   }
   /** What a bot remembers of you is one session for all your chats with it: forgetting starts a new one. */
   function forget(bot) {
-    if (confirm(`${bot.display} forgets everything from your chats with it, here and in groups, and its notes about ` +
-      "you, and starts fresh. The chats stay, and it can still look back at them when asked.")) {
+    if (confirm(t("chat.forgetConfirm", { name: bot.display }))) {
       transmit({ type: "forget_bot", bot: bot.name });
     }
   }
   function remove(chat) {
     const bot = ownBot(chat);
     const ask = bot
-      ? `Start over with ${nameOf(chat)}? This chat's messages and files are deleted from the hub. ` +
-        `${bot.display} still remembers what was said (🧠 Forget what it knows clears that).`
-      : `Delete “${nameOf(chat)}”? Its messages and files are deleted from the hub.`;
+      ? t("chat.startOverConfirm", { chat: nameOf(chat), name: bot.display })
+      : t("chat.deleteConfirm", { chat: nameOf(chat) });
     if (confirm(ask)) {
       // a bot's own chat starts over: once it is gone, a new one opens
       if (bot && chat.id === state.current) state.reopen = bot.name;
@@ -426,7 +442,7 @@
   }
 
   // ---- messages --------------------------------------------------------------------------------------
-  const time = (seconds) => new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = (seconds) => new Date(seconds * 1000).toLocaleTimeString(i18n.dateLocale(), { hour: "2-digit", minute: "2-digit" });
   const nearBottom = () => messages.scrollHeight - messages.scrollTop - messages.clientHeight < 120;
   const scrollDown = () => { messages.scrollTop = messages.scrollHeight; };
   function speakerOf(item) {
@@ -465,28 +481,29 @@
     return body;
   }
 
-  const DECIDED = { approved: "✓ approved", always: "✓ always allowed", denied: "✕ denied", expired: "⌛ nobody answered",
-                    cancelled: "— withdrawn" };
+  const DECIDED = ["approved", "always", "denied", "expired", "cancelled"];
   function approvalCard(item) {
     const data = item.data || {};
     const card = make("div", "approval");
     const head = make("div", "approval-head");
-    head.append(make("span", "approval-icon", "🔐"), make("span", "approval-title", data.title || "May I do this?"));
+    head.append(make("span", "approval-icon", "🔐"), make("span", "approval-title", data.title || t("approval.title")));
     card.append(head, make("div", "approval-summary", data.summary || item.text));
     if (data.detail) {
       const pre = make("pre", "approval-command");
       pre.append(make("code", "", data.detail));
       card.append(pre);
     }
-    card.append(make("div", "approval-meta", [item.speaker && `Asked by ${item.speaker}`, data.meta].filter(Boolean).join(" · ")));
+    card.append(make("div", "approval-meta", [item.speaker && t("approval.askedBy", { name: item.speaker }), data.meta]
+      .filter(Boolean).join(" · ")));
     const buttons = make("div", "approval-buttons");
     if (item.decided) {
-      buttons.append(make("span", `decided decided-${item.decided}`, DECIDED[item.decided] || item.decided));
+      buttons.append(make("span", `decided decided-${item.decided}`,
+        DECIDED.includes(item.decided) ? t(`approval.${item.decided}`) : item.decided));
     } else if (state.user.role !== "owner") {
-      buttons.append(make("span", "decided", "Waiting for the owner…"));
+      buttons.append(make("span", "decided", t("approval.waiting")));
     } else {
-      const choices = [["approved", "Approve", "primary"], ...(data.always ? [["always", data.always, "secondary"]] : []),
-                       ["denied", "Deny", "danger"]];
+      const choices = [["approved", t("approval.approve"), "primary"], ...(data.always ? [["always", data.always, "secondary"]] : []),
+                       ["denied", t("approval.deny"), "danger"]];
       for (const [decision, label, style] of choices) {
         const button = make("button", `action action-${style}`, label);
         button.type = "button";
@@ -501,15 +518,16 @@
     return card;
   }
 
-  const JOB_STATUS = { starting: "starting", running: "running", done: "finished", failed: "failed", cancelled: "stopped", lost: "lost" };
+  const JOB_STATUS = ["starting", "running", "done", "failed", "cancelled", "lost"];
   function jobCard(item) {
     const job = item.data || {};
     const card = make("div", `job job-${job.status}`);
     const head = make("div", "job-head");
     const icon = { send: "📤", get: "📥" }[job.kind] || "🖥️";
-    head.append(make("span", "job-icon", icon), make("span", "job-node", job.node || "computer"),
-      make("span", `job-status status-${job.status}`, JOB_STATUS[job.status] || job.status));
-    const facts = [job.code != null ? `exit ${job.code}` : "", job.seconds != null ? `${job.seconds}s` : "", job.id].filter(Boolean);
+    head.append(make("span", "job-icon", icon), make("span", "job-node", job.node || t("job.computer")),
+      make("span", `job-status status-${job.status}`, JOB_STATUS.includes(job.status) ? t(`job.${job.status}`) : job.status));
+    const facts = [job.code != null ? t("job.exit", { code: job.code }) : "",
+      job.seconds != null ? t("job.seconds", { seconds: job.seconds }) : "", job.id].filter(Boolean);
     head.append(make("span", "job-facts", facts.join(" · ")));
     const command = make("pre", "job-command");
     command.append(make("code", "", job.command || item.text));
@@ -521,11 +539,11 @@
       requestAnimationFrame(() => { output.scrollTop = output.scrollHeight; });
     }
     if (job.kind === "send" && job.status === "done" && job.result?.path) {
-      card.append(make("div", "job-result", `✓ on ${job.node} at ${job.result.path}`));
+      card.append(make("div", "job-result", t("job.savedAt", { node: job.node, path: job.result.path })));
     }
     if (job.error) card.append(make("div", "job-error", `⚠️ ${job.error}`));
     if (["starting", "running"].includes(job.status) && state.user.role === "owner") {
-      const stop = make("button", "action action-danger job-stop", "Stop");
+      const stop = make("button", "action action-danger job-stop", t("message.stop"));
       stop.type = "button";
       stop.onclick = () => { stop.disabled = true; transmit({ type: "job_cancel", job: job.id }); };
       card.append(stop);
@@ -536,6 +554,7 @@
   function renderItem(item) {
     const row = make("div", "row");
     row.dataset.id = item.id;
+    row.hubItem = item; // (drawn again when the language changes)
     if (item.kind === "approval" || item.kind === "job") {
       row.classList.add("row-card");
       row.append(item.kind === "approval" ? approvalCard(item) : jobCard(item));
@@ -603,7 +622,8 @@
   async function loadHistory() {
     const conversation = state.current;
     try {
-      const response = await fetch(`api/history?conversation=${encodeURIComponent(conversation)}&after=${state.lastId}`);
+      const response = await fetch(`api/history?conversation=${encodeURIComponent(conversation)}&after=${state.lastId}`,
+        { headers: i18n.headers() });
       if (response.status === 401) { location.href = "login"; return; }
       if (!response.ok) return;
       const { messages: items } = await response.json();
@@ -623,8 +643,8 @@
       const row = paint(make("div", "row row-theirs live"), keyOf(run.speaker));
       const column = make("div", "column");
       const name = make("div", "name");
-      name.append(make("span", "", run.speaker), make("span", "time live-activity", run.activity || "writing…"));
-      const stop = make("button", "live-stop", "Stop");
+      name.append(make("span", "", run.speaker), make("span", "time live-activity", run.activity || t("message.writing")));
+      const stop = make("button", "live-stop", t("message.stop"));
       stop.type = "button";
       stop.onclick = () => transmit({ type: "cancel", conversation: run.conversation, run_id: run.run_id });
       name.append(stop);
@@ -649,15 +669,18 @@
     ws.onmessage = (message) => receive(JSON.parse(message.data));
     ws.onclose = async (event) => {
       if (event.code === 4401) { location.href = "login"; return; }
-      setConnection("Reconnecting…");
+      setConnection("connection.reconnecting");
       // A refused upgrade can't say why: ask whether we are still signed in.
-      try { if ((await fetch("api/me")).status === 401) { location.href = "login"; return; } } catch { /* offline */ }
+      try { if ((await fetch("api/me", { headers: i18n.headers() })).status === 401) { location.href = "login"; return; } } catch { /* offline */ }
       setTimeout(connect, Math.min(10000, 500 * 2 ** state.retry++));
     };
   }
-  function setConnection(text) {
-    $("#connection").textContent = text;
-    $("#connection").classList.toggle("is-off", Boolean(text));
+  let connectionKey = "";
+  /** The connection's state: a key of the page's words, or "" when connected. */
+  function setConnection(key) {
+    connectionKey = key;
+    $("#connection").textContent = key ? t(key) : "";
+    $("#connection").classList.toggle("is-off", Boolean(key));
   }
 
   function receive(event) {
@@ -670,6 +693,7 @@
       $("#user-face").textContent = [...s.user.name][0]?.toUpperCase() ?? "";
       notesFor.clear(); // (read again: they may have changed while this page was away)
       for (const pending of state.pending.splice(0)) state.ws.send(JSON.stringify(pending));
+      chooseLanguage(s.language);
       if (!state.conversations.some((chat) => chat.id === state.current)) { open(s.default); return; }
       renderChats();
       renderMembers();
@@ -707,7 +731,9 @@
       if (ownBot(chatOf(state.current))?.name === event.bot) renderNotes();
     } else if (event.type === "forgotten") {
       const bot = state.bots.find((item) => item.name === event.bot);
-      toast(`${bot?.display || "It"} starts fresh with you.`);
+      toast(bot ? t("chat.forgotten", { name: bot.display }) : t("chat.forgottenSomeone"));
+    } else if (event.type === "language") {
+      chooseLanguage(event);
     } else if (event.type === "conversations") {
       state.conversations = event.items;
       renderChats();
@@ -732,14 +758,43 @@
     } else if (event.type === "error") {
       toast(event.text);
     } else if (event.type === "ack" && !event.ok) {
-      toast(event.reason === "unknown_chat" ? "That chat isn't there any more, so this wasn't sent." : `Not sent (${event.reason}).`);
+      toast(event.reason === "unknown_chat" ? t("chat.goneNotSent") : t("chat.notSent", { reason: event.reason }));
     }
   }
+
+  // ---- the page's language -------------------------------------------------------------------------------
+  /** From hello's `language` or a `language` event ({ own, dsh }): the account's own, else DSH's, else the browser's.
+   * The hub is told what the page shows (it says its own sentences in it); a change draws the whole page again. */
+  function chooseLanguage(next) {
+    languages = { own: i18n.normal(next?.own), dsh: i18n.normal(next?.dsh) };
+    const changed = i18n.setLocale(languages.own || languages.dsh || i18n.browser());
+    transmit({ type: "language_seen", language: i18n.locale });
+    // (unchanged: the settings still show which one the account picked)
+    if (!changed) window.hubSettings?.retext?.();
+  }
+  /** Everything drawn by this page, again, in the language now chosen. */
+  function retext() {
+    setConnection(connectionKey);
+    renderChats();
+    renderTyping(); // (and who is here, the notes, the computers)
+    messages.querySelectorAll(".row").forEach((old) => {
+      if (!old.hubItem) return;
+      const row = renderItem(old.hubItem);
+      row.className = old.className;
+      row.dataset.at = old.dataset.at;
+      old.replaceWith(row);
+    });
+    if (!$("#palette").hidden) renderPalette();
+    if (!$("#picker").hidden) renderContacts();
+    if (!$("#chat-menu").hidden) hideMenu();
+  }
+  i18n.onChange(retext);
 
   function transmit(payload) {
     if (state.ws && state.ws.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify(payload));
     else state.pending.push(payload);
   }
+  window.hubSend = transmit;
   function send(text, files = []) {
     const id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`).replace(/-/g, "");
     transmit({ type: "send", conversation: state.current, id, text, files });
@@ -770,7 +825,7 @@
   function submit() {
     const text = input.value;
     const files = state.files.filter((file) => file.id).map((file) => file.id);
-    if (state.files.some((file) => !file.id)) { toast("Still uploading…"); return; }
+    if (state.files.some((file) => !file.id)) { toast(t("composer.stillUploading")); return; }
     if (!text.trim() && !files.length) return;
     send(text, files);
     input.value = "";
@@ -796,7 +851,7 @@
     matches.forEach((name, index) => {
       const option = make("div", "option option-person" + (index === state.paletteIndex ? " is-active" : ""));
       option.setAttribute("role", "option");
-      option.append(avatar(name), make("span", "option-name", name), make("span", "option-description", "ask them"));
+      option.append(avatar(name), make("span", "option-name", name), make("span", "option-description", t("composer.askThem")));
       option.onmousedown = (event) => { event.preventDefault(); closePalette(); mention(name); };
       palette.append(option);
     });
@@ -841,13 +896,14 @@
   function upload(list) {
     for (const file of list) {
       const entry = { name: file.name || "pasted.png", id: null, percent: 0 };
-      if (file.size > state.maxUploadMB * 1048576) { toast(`${entry.name} is over ${state.maxUploadMB} MB.`); continue; }
+      if (file.size > state.maxUploadMB * 1048576) { toast(t("upload.tooBig", { name: entry.name, mb: state.maxUploadMB })); continue; }
       state.files.push(entry);
       renderAttachments();
       const request = new XMLHttpRequest();
       entry.request = request;
       request.open("POST", `api/upload?name=${encodeURIComponent(entry.name)}`);
       request.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+      request.setRequestHeader("X-Hub-Lang", i18n.locale);
       request.upload.onprogress = (event) => {
         if (!event.lengthComputable) return;
         entry.percent = Math.floor(event.loaded / event.total * 100);
@@ -859,11 +915,15 @@
           state.files = state.files.filter((item) => item !== entry);
           let why = String(request.status);
           try { why = JSON.parse(request.responseText).error || why; } catch { /* not JSON */ }
-          toast(`Could not attach ${entry.name}: ${why}`);
+          toast(t("upload.failedWhy", { name: entry.name, why }));
         }
         renderAttachments();
       };
-      request.onerror = () => { state.files = state.files.filter((item) => item !== entry); toast(`Could not attach ${entry.name}.`); renderAttachments(); };
+      request.onerror = () => {
+        state.files = state.files.filter((item) => item !== entry);
+        toast(t("upload.failed", { name: entry.name }));
+        renderAttachments();
+      };
       request.send(file);
     }
   }
@@ -899,7 +959,7 @@
     const button = event.target.closest(".copy");
     if (!button) return;
     const code = button.closest("pre").querySelector("code").textContent;
-    const done = () => { button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy"; }, 1500); };
+    const done = () => { button.textContent = t("copied"); setTimeout(() => { button.textContent = t("copy"); }, 1500); };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(done);
     else {
       const area = make("textarea");
@@ -913,7 +973,6 @@
   });
 
   // ---- contacts: a bot is a contact, with one chat of its own; several picked make a group chat ----------
-  const HINT = "Tap someone to chat. Hold, or tap a picture, to pick several for a group chat.";
   /** A bot's own chat: the one made for it, else (a hub with it alone) a chat of every bot. */
   const chatOfBot = (name) => state.conversations.find((chat) => chat.bots?.length === 1 && chat.bots[0] === name) ||
     (state.bots.length === 1 && state.bots[0].name === name ? state.conversations.find((chat) => !chat.bots) : null);
@@ -945,7 +1004,7 @@
       add.type = "button";
       const plus = make("span", "avatar contact-plus", "＋");
       const text = make("span", "contact-text");
-      text.append(make("span", "contact-name", "New contact"), make("span", "contact-about", "Make a bot: its name, picture, personality and model."));
+      text.append(make("span", "contact-name", t("contacts.new")), make("span", "contact-about", t("contacts.newAbout")));
       add.append(plus, text);
       add.onclick = () => { hideContacts(); window.hubSettings?.open("bots", { bot: { new: true } }); };
       list.append(add);
@@ -956,7 +1015,7 @@
       row.setAttribute("role", "listitem");
       const text = make("span", "contact-text");
       // (a bot on a computer: its description says where it lives)
-      const about = bot.description || (bot.home ? `lives on ${bot.home}` : "");
+      const about = bot.description || (bot.home ? t("contacts.livesOn", { home: bot.home }) : "");
       text.append(make("span", "contact-name", bot.display), make("span", "contact-about", about));
       const face = make("span", "contact-face");
       face.append(avatar(bot.display), presence(bot));
@@ -964,7 +1023,7 @@
       pickable(row, bot.name);
       list.append(row);
     }
-    if (!state.bots.length) list.append(make("div", "chats-none", "No bots yet."));
+    if (!state.bots.length) list.append(make("div", "chats-none", t("contacts.noBots")));
     picked();
   }
   /** What picking shows: each row's mark, the hint, and the group chat button. */
@@ -974,9 +1033,10 @@
     }
     $("#picker").classList.toggle("is-picking", chosen.size > 0);
     $("#picker-actions").hidden = !chosen.size;
-    $("#picker-hint").textContent = !chosen.size ? HINT : chosen.size === 1 ? "Pick at least one more for a group chat." : `${chosen.size} picked.`;
+    $("#picker-hint").textContent = !chosen.size ? t("contacts.hint")
+      : chosen.size === 1 ? t("contacts.pickOneMore") : t("contacts.picked", { count: chosen.size });
     $("#picker-start").disabled = chosen.size < 2;
-    $("#picker-start").textContent = chosen.size < 2 ? "Group chat" : `Group chat with ${chosen.size}`;
+    $("#picker-start").textContent = chosen.size < 2 ? t("contacts.groupChat") : t("contacts.groupChatWith", { count: chosen.size });
   }
   /** A tap opens the bot's chat; a hold, a tap on its picture, or any tap while picking picks it. */
   function pickable(row, name) {
@@ -1008,7 +1068,7 @@
     const names = state.bots.map((bot) => bot.name).filter((name) => chosen.has(name));
     if (names.length < 2) return;
     hideContacts();
-    newChat(names, "New chat");
+    newChat(names, "New chat"); // (as the hub knows it: renamed after its first message, shown as t("chat.newGroup"))
     if (level() === "narrow") setPanel("sidebar", false);
   };
   $("#picker-clear").onclick = () => { chosen.clear(); picked(); };
@@ -1065,6 +1125,7 @@
     $("#send").addEventListener("pointerdown", (event) => { if (document.activeElement === input) event.preventDefault(); });
   }
   fitViewport();
+  $("#members-title").textContent = t("members.title");
   renderChats();
   connect();
 })();

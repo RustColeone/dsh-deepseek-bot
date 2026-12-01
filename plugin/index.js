@@ -50,6 +50,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { NodeAgent, enroll, readConfig, writeConfig } from '../lib/node-agent.js'
+import { looks } from '../lib/looks.js'
 import { dshHome, settingsFile } from '../lib/settings.js'
 import { consoleLog, startHub } from '../lib/start.js'
 import { computerTools } from '../lib/tools.js'
@@ -137,6 +138,22 @@ export function apply (ctx, profile = {}) {
   }))
 }
 
+/** The hub's pages speak DSH's language (its locale setting, as DSH's settings page sets it), unless an account picks
+ * its own: read now, and again when that setting changes. */
+function followDshLanguage (ctx, theHub, log) {
+  let reading = false // (reading the settings may itself say they changed)
+  const read = () => {
+    if (reading) return
+    reading = true
+    try {
+      const locale = ctx.get?.('settings')?.describe?.().find(item => item.ns === 'locale')
+      theHub.setDshLanguage(locale?.value?.preference ?? null)
+    } catch (error) { log('language_unread', { error: String(error?.message || error) }) } finally { reading = false }
+  }
+  read()
+  ctx.on('settings/document-updated', ns => { if (ns === 'locale') read() })
+}
+
 function hub (ctx, config, folder, live) {
   const log = logger(ctx, 'dsh-hub')
   let running = null
@@ -153,13 +170,19 @@ function hub (ctx, config, folder, live) {
         folder: path.join(folder, 'hub'), host: config.host, port: config.port, access: config.access,
         hostnames: config.hostnames, trustProxy: config.trustProxy, tls: config.tls, title: config.title,
         maxUploadMB: config.maxUploadMB, bots: config.bots, brain, log,
+        // the roster's characters, when dsh-llm-roster is installed (it may load after the hub: asked for each time)
+        looks: looks(() => ctx.get?.('agentAppearance'), log),
       })
     } catch (error) {
       await brain.close?.()
       throw error
     }
     if (closed) await hubRunning.close()
-    else { running = hubRunning; live.hub = hubRunning }
+    else {
+      running = hubRunning
+      live.hub = hubRunning
+      followDshLanguage(ctx, hubRunning.hub, log)
+    }
   })()
   started.catch(error => {
     live.error = error?.code === 'EADDRINUSE' ? `port ${config.port ?? 4180} is in use: pick another one` : String(error?.message || error)

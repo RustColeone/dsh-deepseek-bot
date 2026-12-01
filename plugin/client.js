@@ -89,6 +89,80 @@ window.__ModuleLoader__.load({
       'error.load': 'Couldn\'t read dsh-hub\'s state: {error}',
     }
 
+    const ZH = {
+      'role.title': '这台电脑',
+      'role.off': '不在中枢里',
+      'role.hub': '中枢',
+      'role.node': '中枢的一台电脑',
+      'role.offHelp': '在你选择之前，dsh-hub 在这里什么也不做。',
+      'role.hubHelp': '为你的手机和浏览器提供聊天页面；你的其他电脑加入它。',
+      'role.nodeHelp': '加入你的中枢，让它的机器人可以使用这台电脑：命令、文件和代理。',
+      'status.off': '这台电脑不属于任何中枢。',
+      'status.starting': '正在启动…',
+      'status.hub': '中枢正在运行。',
+      'status.open': '在手机或其他电脑上打开',
+      'status.computers': '{total} 台电脑中 {online} 台在线',
+      'status.setup': '还没有账户。请在 {url} 用这个设置码创建主人的账户：',
+      'status.setupNote': '只能用一次，中枢重启前有效。账户总是必需的，在家里也一样。',
+      'status.notJoined': '还没有加入中枢。',
+      'status.connected': '已作为“{name}”连接到 {hub}。',
+      'status.away': '已作为“{name}”加入 {hub}，但现在没有连接。',
+      'open': '打开中枢',
+      'copy': '复制',
+      'copied': '已复制',
+      'join.title': '加入中枢',
+      'join.help': '在中枢的页面上：⚙️ 设置 → 电脑 → 添加，可以得到配对码。',
+      'join.hub': '中枢地址',
+      'join.code': '配对码',
+      'join.go': '加入',
+      'join.joining': '正在加入…',
+      'forget': '忘掉这个中枢',
+      'forget.confirm': '忘掉这台电脑加入的中枢？之后可以用新的配对码重新加入。',
+      'hub.title': '中枢设置',
+      'hub.port': '端口',
+      'hub.portHelp': '页面和各台电脑连接用的端口（4180）。',
+      'hub.access': '谁可以访问登录页面',
+      'hub.access.lan': '家庭网络和 Tailscale',
+      'hub.access.anywhere': '任何地方（仍然需要账户）',
+      'hub.accessHelp': '在外面使用时，Tailscale 或 WireGuard 最安全。“任何地方”而没有 https 时，密码会以明文发送。',
+      'hub.name': '页面标题',
+      'hub.hostnames': '用来打开它的名字',
+      'hub.hostnamesHelp': '用逗号分隔，例如 home-pc.tail1234.ts.net。这个网络里的地址不用填也能用。',
+      'hub.upload': '最大附件（MB）',
+      'hub.permission': '中枢的机器人在这台电脑上',
+      'node.title': '中枢可以在这里做什么',
+      'node.exec': '命令',
+      'node.exec.any': '任何命令',
+      'node.exec.allowlist': '只允许匹配规则的',
+      'node.exec.never': '不允许',
+      'node.allow': '规则',
+      'node.allowHelp': '用逗号分隔的正则表达式，例如 ^nvidia-smi, ^video2x ',
+      'node.files': '中枢可以从这里取的文件',
+      'node.files.any': '任何文件',
+      'node.files.folders': '只从这些文件夹',
+      'node.files.never': '不允许',
+      'node.folders': '文件夹',
+      'node.foldersHelp': '用逗号分隔，例如 ~/Videos, ~/Downloads',
+      'node.inbox': '从中枢来的文件放在哪里',
+      'node.inboxHelp': '留空：{folder}',
+      'node.bots': '从中枢添加的机器人',
+      'node.bots.any': '可以住在这里',
+      'node.bots.own': '只要这台电脑自己的',
+      'node.tasks': '来自中枢机器人的任务',
+      'node.tasks.any': '接受',
+      'node.tasks.never': '拒绝',
+      'node.permission': '住在这里的代理',
+      'permission.workspace-write': '在自己的文件夹里工作，其他操作先问',
+      'permission.danger-full-access': '可以不问就做任何事',
+      'permission.help': 'DSH 的确认请求会以卡片的形式出现在中枢的聊天里。',
+      'locked': '在这个配置的 cordis.patch.yml 里设定',
+      'save': '保存',
+      'saving': '正在保存…',
+      'saved': '已保存，改动已生效。',
+      'cli': '也可以在命令行里用：dsh-hub config（设置保存在 {file}）。',
+      'error.load': '没能读取 dsh-hub 的状态：{error}',
+    }
+
     const format = (text, values) => String(text).replace(/\{(\w+)\}/g, (all, key) => (values && values[key] !== undefined ? values[key] : all))
     const wordsOf = words => (key, values) => {
       const found = typeof words === 'function' ? words(key) : undefined
@@ -369,7 +443,7 @@ window.__ModuleLoader__.load({
         document.head.appendChild(tag)
         return () => tag.remove()
       }, 'dsh-hub: style')
-      ctx.effect(() => ctx.locale.register(NS, { en: EN }), 'dsh-hub: words')
+      ctx.effect(() => ctx.locale.register(NS, { en: EN, zh: ZH }), 'dsh-hub: words')
       ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', key: PACKAGE, locale: NS }, HubSettings))
     }
 
