@@ -131,6 +131,15 @@ person: it goes by the bot's name, and *Start over* in its menu clears it. Hold 
 then **Group chat** makes a chat of them. The first row, **New contact**, makes a bot (the owner's), and its chat opens
 once it is made. Your account and ⚙️ Settings are at the foot of the chats.
 
+**What a bot remembers** is one DSH session per bot and person, for all your chats with it: its own chat and every
+group chat you share with it. So it knows in one chat what you told it in another. Each message says which chat it
+comes from, and the answer goes back there. The session is not exactly the chats as the page shows them: a group's
+messages reach a bot only when it is its turn there, and DSH compacts the session as it grows. The chats themselves are
+kept word for word on the hub, and a bot looks back at them with `chat_search` and `chat_read`. It only sees chats it
+is in, and only yours. A bot answers one message at a time, so a message in one chat waits while it answers in
+another. In a bot's own chat, the menu has *🧠 Forget what it knows* (a new session; the chats stay) and *🧹 Start over*
+(the chat's messages go; what the bot remembers stays).
+
 A fresh hub starts with one bot, DeepSeek. Bots listed in the hub profile's config (`bots:`) show on the page too,
 locked: only their picture changes there. An edited bot's next answer, in every chat, is the new one's; its chats
 keep their memory.
@@ -186,6 +195,7 @@ If you're locked out, run `node bin/dsh-hub.js password <name>` on the hub's com
 | [`lib/server.js`](lib/server.js) | HTTP(S) routes, uploads and files (with ranges for video), the `/ws` and `/node` websockets |
 | [`lib/hub.js`](lib/hub.js) | Chats, who answers (`@mentions`, everyone, hand-offs), streaming, approval and job cards |
 | [`lib/tools.js`](lib/tools.js) | The computer tools any brain gets: `computers_list`, `computer_run`, `computer_send_file`, `computer_get_file`, `computer_job`, `computer_job_cancel` |
+| [`lib/chat-tools.js`](lib/chat-tools.js) | A bot's look back at its chats with a person: `chat_search`, `chat_read` |
 | [`lib/nodes.js`](lib/nodes.js) | The hub's side of the nodes: pairing, enrolment, connections, jobs |
 | [`lib/node-agent.js`](lib/node-agent.js) | A node: connects out, describes itself (GPUs, tools), runs commands within its own policy |
 | [`lib/bots.js`](lib/bots.js) | The hub's bots: made on the page or the config's, checked, and who may chat with them |

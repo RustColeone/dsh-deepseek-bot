@@ -3,10 +3,12 @@
 // its shell, files and web, and DSH's own approvals, which the hub shows as cards in the chat (node-agent.js asks).
 //
 // Bots are kept in <folder>/bots.json (those the owner adds from the hub's page) next to the ones in this profile's
-// config; a bot's sessions are kept by this computer's DSH, and the hub remembers which session a chat goes with.
+// config; a bot's sessions are kept by this computer's DSH (one per person it talks with, for all their chats with it),
+// and the hub remembers which session is whose.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { CHATS_PERSONA, CHAT_TOOL_DEFINITIONS } from '../lib/chat-tools.js'
 import { agentRunner } from './runner.js'
 
 const PRESET = 'dsh-hub-node-'
@@ -48,6 +50,8 @@ function botPersona (bot, { inbox }) {
     `Files the owner attaches are copied to this computer first (into ${inbox}); the message says where. To show a ` +
     'file in the chat (a result, a picture, a video), use chat_send_file with its path. The owner may be asked to ' +
     'approve some of what you do. Never say you ran or saw something you did not.',
+    '',
+    CHATS_PERSONA,
   ].join('\n')
 }
 
@@ -154,13 +158,13 @@ export async function nodeBrain (ctx, options) {
     },
 
     /** A bot's reply (mode 'reply') or a task (mode 'task'). Resolves { text, session }. */
-    async run ({ mode, bot: name, session, text, sink, signal, approve, postFile }) {
+    async run ({ mode, bot: name, session, text, sink, signal, approve, postFile, lookup }) {
       const bot = mode === 'reply' ? all().find(item => item.name === name) : null
       if (mode === 'reply' && !bot) throw new Error(`no bot ${name} lives here`)
       const { agent, sessionId } = await runner.agentFor({
         sessionId: session, prefix: mode === 'reply' ? 'hub-bot' : 'hub-task', presetId: bot ? PRESET + bot.name : WORKER,
-        toolDefinitions: [SEND_FILE], cwd: workspace, permission: options.permission,
-        title: bot ? `${bot.display} · chat from the hub` : `Task from the hub: ${text.split('\n')[0].slice(0, 60)}`,
+        toolDefinitions: bot ? [SEND_FILE, ...CHAT_TOOL_DEFINITIONS] : [SEND_FILE], cwd: workspace, permission: options.permission,
+        title: bot ? `${bot.display} · chats from the hub` : `Task from the hub: ${text.split('\n')[0].slice(0, 60)}`,
       })
       if (bot) {
         if (!talked.has(bot.name)) talked.set(bot.name, new Set())
@@ -170,6 +174,10 @@ export async function nodeBrain (ctx, options) {
         const sent = await postFile(where)
         return { posted: true, name: sent.file?.name, size: sent.size }
       } }]
+      // a bot looks back at its chats on the hub, which keeps them
+      if (bot && lookup) {
+        for (const tool of CHAT_TOOL_DEFINITIONS) tools.push({ ...tool, run: args => lookup(tool.name, args) })
+      }
       const reply = await runner.turn({ agent, text, sink, signal, tools, approve,
         busy: bot ? `${bot.display} is still busy with the last message.` : 'that task is still running' })
       return { text: reply, session: sessionId }

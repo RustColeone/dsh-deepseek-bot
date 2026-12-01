@@ -90,9 +90,15 @@ function fakeNodeBrain ({ posted, heard }) {
       return bot
     },
     async remove (name) { bots.splice(bots.findIndex(bot => bot.name === name), 1) },
-    async run ({ mode, bot, session, text, sink, approve, postFile }) {
+    async run ({ mode, bot, session, text, sink, approve, postFile, lookup }) {
       heard.push({ mode, bot, session, text })
       sink.activity('thinking…')
+      // its chat_search runs on the hub, over its chats there
+      const back = /look back (.+)$/.exec(text)
+      if (back) {
+        const { found } = await lookup('chat_search', { query: back[1] })
+        return { text: `found ${found.length} in ${[...new Set(found.map(item => item.chat_id))].join(', ')}`, session }
+      }
       if (text.includes('ask') && await approve({ tool: 'pwsh', summary: 'Check the time', detail: 'Get-Date' }) !== 'approved') {
         return { text: 'not allowed', session: session || `session-${mode}` }
       }
@@ -209,6 +215,44 @@ describe('hub', () => {
     assert.equal(parrot.item.speaker, 'Parrot')
     assert.match(parrot.item.text, /LOUD!$/)
     assert.match(parrot.item.text, /heard 2 other messages/) // what was said since Parrot last spoke
+  })
+
+  test('a bot has one session with you for all your chats with it, and looks back at them', async () => {
+    const owner = hub.hub.store.chat('chat-group').owner
+    const own = hub.hub.store.chats(owner).find(chat => chat.bots?.length === 1 && chat.bots[0] === 'echo').id
+    const answer = conversation => page.next(event => event.type === 'message' && event.item.kind === 'text' &&
+      event.item.conversation === conversation, 20000).then(event => event.item.text)
+    const said = (conversation, id, text) => { page.send({ type: 'send', conversation, id, text }); return answer(conversation) }
+
+    // A group's message says which group; the session is Echo's with you, the same in its own chat.
+    const inGroup = await said('chat-group', 's1', '@Echo where')
+    assert.match(inGroup, /^\[In the group chat "[^"]+", with Parrot, leo\] · session echo-echo-/)
+    const session = inGroup.split('session ')[1]
+    assert.equal(await said(own, 's2', 'where'), `[Back in your own chat with leo] · session ${session}`)
+    assert.equal(await said(own, 's3', 'where'), `(no label: the same chat as before) · session ${session}`)
+
+    // It looks back at the group, word for word, from its own chat.
+    const found = JSON.parse((await said(own, 's4', 'look back hello there')).replace(/^```json\n|\n```$/g, '')).found
+    assert.ok(found.some(item => item.chat_id === 'chat-group' && /^the group chat/.test(item.chat) && item.text.includes('hello there')))
+
+    // One turn at a time: a message in its own chat waits while it answers in the group.
+    page.send({ type: 'send', conversation: 'chat-group', id: 's5', text: `@Echo ${'word '.repeat(30)}` })
+    page.send({ type: 'send', conversation: own, id: 's6', text: 'where' })
+    await page.next(event => event.type === 'progress' && event.conversation === own && /waiting/.test(event.activity), 20000)
+    await answer('chat-group')
+    assert.equal(await answer(own), `[Back in your own chat with leo] · session ${session}`)
+
+    // Told to forget you, it starts a new session; the chats stay.
+    page.send({ type: 'forget_bot', bot: 'echo' })
+    await page.next(event => event.type === 'forgotten' && event.bot === 'echo')
+    const fresh = await said(own, 's7', 'where')
+    assert.match(fresh, /^\(no label: the same chat as before\) · session echo-echo-/)
+    assert.ok(!fresh.endsWith(session))
+    assert.equal(hub.hub.store.history(own, 0, 100).length, 10) // its five messages here and its answers, all still there
+
+    // Parrot looks back only at chats it is in: "look back" was said in Echo's own chat too, which it never sees.
+    const parrot = JSON.parse((await said('chat-group', 's8', '@Parrot look back look back')).replace(/^```json\n|\n```$/g, '')).found
+    assert.deepEqual(parrot.map(item => item.chat_id), ['chat-group'])
   })
 
   test('a computer joins with a pairing code and runs a command once you approve it', async () => {
@@ -347,7 +391,8 @@ describe('hub', () => {
     const reply = await page.next(event => event.type === 'message' && event.item.kind === 'text', 20000)
     assert.equal(reply.item.speaker, 'ROG')
     assert.equal(reply.item.text, 'rog heard: hello, please ask and post')
-    assert.equal(hub.hub.store.chat('chat-rog').state.sessions[rog.name], 'session-reply')
+    // its session there is the bot's with this person, for all their chats with it
+    assert.equal(hub.hub.store.botSession(rog.name, hub.hub.store.chat('chat-rog').owner).session, 'session-reply')
 
     // An attachment for it is copied to its computer first, and it reads the path there.
     const uploaded = await (await fetch(`${base}/api/upload?name=notes.txt`, {
@@ -358,6 +403,11 @@ describe('hub', () => {
     await page.next(event => event.type === 'message' && event.item.kind === 'text', 20000)
     assert.match(heard.at(-1).text, /on this computer at .*node-inbox.*notes\.txt\]/)
     assert.equal(heard.at(-1).session, 'session-reply') // the same session goes on
+
+    // Its look back at its chats runs on the hub: only the chats it is in.
+    page.send({ type: 'send', conversation: 'chat-rog', id: 'r3', text: 'look back please' })
+    const looked = await page.next(event => event.type === 'message' && event.item.kind === 'text' && event.item.conversation === 'chat-rog', 20000)
+    assert.equal(looked.item.text, 'found 3 in chat-rog') // r1, its answer to it, and r3 itself
 
     // The owner adds a bot to live there from the page.
     const node = hub.nodes.list()[0]

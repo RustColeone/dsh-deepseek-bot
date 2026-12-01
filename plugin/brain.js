@@ -1,5 +1,5 @@
-// The hub's brain inside DeepSeek Harness: each bot of each chat is a DSH agent with a session of its own, kept across
-// restarts (the chat remembers its session ids). A bot is chatty, not a coding agent: its agent preset is the bot's
+// The hub's brain inside DeepSeek Harness: each bot is a DSH agent with one session per person, for all their chats with
+// it (the hub keeps which session is whose, and says in each message which chat it comes from), kept across restarts. A bot is chatty, not a coding agent: its agent preset is the bot's
 // persona as the whole system prompt, the time, compaction, and (if it may use them) the hub's computer tools, with no
 // workspace tools. It thinks with its own model, or DSH's default.
 //
@@ -7,6 +7,7 @@
 // changed gets a fresh preset, and its live agents are let go, so its next answer (in every chat, whose sessions
 // resume) is the new one's. Running the agents is runner.js's; a DSH approval for one of them becomes an approval card.
 import fs from 'node:fs'
+import { CHATS_PERSONA, CHAT_TOOL_DEFINITIONS } from '../lib/chat-tools.js'
 import { messageText } from '../lib/text.js'
 import { agentRunner } from './runner.js'
 
@@ -35,9 +36,10 @@ function persona (bot, title) {
       'a task of many steps on one computer, computer_delegate hands it to an agent working on that computer itself, ' +
       'which reports back. Never say you ran or saw something you did not.']),
     '',
-    'Other bots may share a chat with you; a message then says who else is in it. When a message is for one of them, ' +
-    'or a part of the work suits them better, say so and @mention them: they answer next. Messages from others ' +
-    'appear as "Name: text".',
+    CHATS_PERSONA,
+    '',
+    'In a group chat, when a message is for another bot, or a part of the work suits them better, say so and @mention ' +
+    'them: they answer next. Messages from others appear as "Name: text".',
   ].join('\n')
 }
 
@@ -123,25 +125,22 @@ export async function dshBrain (ctx, options) {
       return found
     },
 
-    async reply ({ chat, bot: name, message, context, others = [], tools, sink, signal, user, save }) {
+    async reply ({ chat, bot: name, message, context, others = [], place = '', session = null, keep = () => {}, tools, sink,
+      signal, user }) {
       await syncing
       const bot = bots.get(name)
       if (!bot) throw new Error('that bot is no longer on the hub')
-      const known = chat.state.sessions?.[bot.name]
       const { agent, sessionId } = await runner.agentFor({
-        sessionId: known, prefix: 'hub', presetId: PRESET + bot.name,
-        toolDefinitions: bot.computers === false ? [] : options.toolDefinitions, model: bot.model,
-        cwd: workspace, permission: options.permission, title: `${chat.title} · ${bot.display}`,
+        sessionId: session, prefix: 'hub', presetId: PRESET + bot.name,
+        toolDefinitions: [...CHAT_TOOL_DEFINITIONS, ...(bot.computers === false ? [] : options.toolDefinitions ?? [])],
+        model: bot.model, cwd: workspace, permission: options.permission, title: `${bot.display} · ${user.name}'s chats`,
       })
       if (!sessions.has(bot.name)) sessions.set(bot.name, new Set())
       sessions.get(bot.name).add(sessionId)
-      if (sessionId !== known) {
-        chat.state = { ...chat.state, sessions: { ...(chat.state.sessions || {}), [bot.name]: sessionId } }
-        save(chat.state)
-      }
-      const text = messageText({ message, context, others, solo: !others.length })
+      keep(sessionId)
+      const text = messageText({ message, context, others, place, solo: !others.length })
       const reply = await runner.turn({
-        agent, text, sink, signal, tools: bot.computers === false ? [] : tools, busy: `${bot.display} is still busy with the last message.`,
+        agent, text, sink, signal, tools, busy: `${bot.display} is still busy with the last message.`,
         source: user.role === 'owner' ? { kind: 'user' } : { kind: 'dsh-hub', chat: chat.id, sender: message.sender },
         approve: ({ tool, summary, detail, signal: asked }) => hub
           ? hub.ask({ chat, user, bot: bot.display, signal: asked, title: `May ${bot.display} use ${tool}?`, summary, detail })
@@ -153,9 +152,8 @@ export async function dshBrain (ctx, options) {
       return { text: reply, data: selection?.model ? { provider: selection.provider, model: selection.model } : {} }
     },
 
-    async forget (chat) {
-      for (const sessionId of Object.values(chat.state.sessions || {})) await runner.forget(sessionId)
-    },
+    /** A bot forgot someone: its session with them is let go (a new one starts on its next turn). */
+    async forgetSession (sessionId) { await runner.forget(sessionId) },
 
     async close () {
       await syncing

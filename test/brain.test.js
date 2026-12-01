@@ -107,16 +107,17 @@ test('a chat gets an agent once, its replies stream, and its tools reach the hub
   assert.match(ctx.calls.preset.plugins[0].config.prefix, /This is a chat, not a coding session/)
 
   const chat = { id: 'chat-1', title: 'First chat', state: {} }
-  let saved = null
-  const save = state => { saved = state }
+  // the hub keeps a bot's session with a person, as it is handed over
+  let kept = null
+  const keep = sessionId => { kept = sessionId }
   const owner = { name: 'leo', role: 'owner' }
   const first = sink()
   const answer = await brain.reply({ chat, bot: 'deepseek', message: { text: 'hi', sender: 'leo', files: [] }, context: [],
-    tools: [], sink: first, signal: new AbortController().signal, user: owner, save })
+    tools: [], sink: first, signal: new AbortController().signal, user: owner, session: kept, keep })
   assert.equal(answer.text, 'Hello from DSH')
   assert.equal(answer.data.model, 'deepseek-flash')
   assert.deepEqual(first.streamed, ['Hello ', 'Hello from DSH'])
-  assert.match(saved.sessions.deepseek, /^hub-/)
+  assert.match(kept, /^hub-/)
   assert.equal(ctx.calls.messages[0].source.kind, 'user')
   assert.deepEqual(ctx.calls.mounted, ['dsh-hub-deepseek'])
 
@@ -124,7 +125,7 @@ test('a chat gets an agent once, its replies stream, and its tools reach the hub
   const tools = [{ name: 'computers_list', run: async () => ({ computers: [{ name: 'ROG' }, { name: 'Pi' }] }) }]
   const second = sink()
   const counted = await brain.reply({ chat, bot: 'deepseek', message: { text: 'list my computers', sender: 'leo', files: [] },
-    context: [], tools, sink: second, signal: new AbortController().signal, user: owner, save })
+    context: [], tools, sink: second, signal: new AbortController().signal, user: owner, session: kept, keep })
   assert.equal(counted.text, 'You have 2 computers.')
   assert.ok(second.activities.includes('looking at the computers'))
   assert.equal(ctx.calls.create, 1) // the same agent both times
@@ -133,7 +134,7 @@ test('a chat gets an agent once, its replies stream, and its tools reach the hub
   const again = await dshBrain(ctx, options)
   again.sync(STARTERS)
   await again.reply({ chat, bot: 'deepseek', message: { text: 'hi again', sender: 'leo', files: [] }, context: [],
-    tools: [], sink: sink(), signal: new AbortController().signal, user: owner, save })
+    tools: [], sink: sink(), signal: new AbortController().signal, user: owner, session: kept, keep })
   assert.equal(ctx.calls.resume, 1)
   assert.equal(ctx.calls.create, 1)
   fs.rmSync(workspace, { recursive: true, force: true })
@@ -146,7 +147,7 @@ test('stopping a reply cancels the agent\'s turn', async () => {
   brain.sync(STARTERS)
   const controller = new AbortController()
   const reply = brain.reply({ chat: { id: 'c', title: 'c', state: {} }, bot: 'deepseek', message: { text: 'slow one', sender: 'leo', files: [] },
-    context: [], tools: [], sink: sink(), signal: controller.signal, user: { name: 'leo', role: 'owner' }, save: () => {} })
+    context: [], tools: [], sink: sink(), signal: controller.signal, user: { name: 'leo', role: 'owner' } })
   setTimeout(() => controller.abort(), 50)
   await assert.rejects(reply, /stopped/)
   assert.equal(ctx.calls.cancelled, 1)
@@ -163,7 +164,7 @@ test('a group chat tells the bot what others said since it last spoke', async ()
   await brain.reply({ chat: { id: 'g', title: 'g', state: {}, bots: null }, bot: 'whale', others: ['DeepSeek'],
     message: { text: '@Whale what do you think?', sender: 'leo', files: [] },
     context: [{ who: 'leo', text: 'upscale this video' }, { who: 'DeepSeek', text: 'Whale has the GPU.' }],
-    tools: [], sink: sink(), signal: new AbortController().signal, user: { name: 'leo', role: 'owner' }, save: () => {} })
+    tools: [], sink: sink(), signal: new AbortController().signal, user: { name: 'leo', role: 'owner' } })
   const text = ctx.calls.messages[0].content[0].text
   assert.match(text, /\[Said in this chat since you last spoke\]\nleo: upscale this video\nDeepSeek: Whale has the GPU\./)
   assert.match(text, /\[Now, leo\]\n@Whale what do you think\?/)
@@ -190,11 +191,11 @@ test('a bot thinks with its own model, may be kept off the computers, and an edi
   const chat = { id: 'c', title: 'Study', state: {} }
   const ask = text => brain.reply({ chat, bot: 'mochi', message: { text, sender: 'leo', files: [] }, context: [],
     tools: [{ name: 'computers_list', run: async () => ({ computers: [] }) }], sink: sink(), signal: new AbortController().signal,
-    user: { name: 'leo', role: 'owner' }, save: state => { chat.state = state } })
+    user: { name: 'leo', role: 'owner' }, session: chat.session, keep: id => { chat.session = id } })
   const first = await ask('hi')
   assert.equal(first.data.model, 'gemini-3-pro')
-  // kept off the computers: its agent has no computer tools at all
-  assert.deepEqual(ctx.calls.tools, [])
+  // kept off the computers: its agent has no computer tools, only its look back at its chats
+  assert.deepEqual(ctx.calls.tools, ['chat_search', 'chat_read'])
 
   // edited: a fresh preset, and its live agent let go, so the next answer resumes with what it is now
   const registered = ctx.calls.presets.length

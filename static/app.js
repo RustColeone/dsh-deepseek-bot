@@ -315,6 +315,7 @@
     const entries = [
       ...(ownBot(chat) ? [] : [["✏️ Rename", () => rename(chat)]]),
       [chat.pinned ? "📌 Unpin" : "📌 Pin to top", () => transmit({ type: "pin", conversation: chat.id, pinned: !chat.pinned })],
+      ...(ownBot(chat) ? [["🧠 Forget what it knows", () => forget(ownBot(chat))]] : []),
       ownBot(chat) ? ["🧹 Start over", () => remove(chat), "danger"] : ["🗑️ Delete", () => remove(chat), "danger"],
     ];
     for (const [label, action, style] of entries) {
@@ -333,11 +334,22 @@
     const title = prompt("Name this chat", chat.title || "");
     if (title && title.trim()) transmit({ type: "rename", conversation: chat.id, title: title.trim() });
   }
+  /** What a bot remembers of you is one session for all your chats with it: forgetting starts a new one. */
+  function forget(bot) {
+    if (confirm(`${bot.display} forgets everything from your chats with it, here and in groups, and starts fresh. ` +
+      "The chats stay, and it can still look back at them when asked.")) {
+      transmit({ type: "forget_bot", bot: bot.name });
+    }
+  }
   function remove(chat) {
-    const ask = ownBot(chat)
-      ? `Start over with ${nameOf(chat)}? This chat's messages and files are deleted from the hub.`
+    const bot = ownBot(chat);
+    const ask = bot
+      ? `Start over with ${nameOf(chat)}? This chat's messages and files are deleted from the hub. ` +
+        `${bot.display} still remembers what was said (🧠 Forget what it knows clears that).`
       : `Delete “${nameOf(chat)}”? Its messages and files are deleted from the hub.`;
     if (confirm(ask)) {
+      // a bot's own chat starts over: once it is gone, a new one opens
+      if (bot && chat.id === state.current) state.reopen = bot.name;
       transmit({ type: "delete", conversation: chat.id });
     }
   }
@@ -613,8 +625,14 @@
     } else if (event.type === "deleted") {
       state.conversations = event.items;
       state.unread.delete(event.conversation);
-      if (event.conversation === state.current) open(state.conversations[0]?.id || "");
+      const reopen = state.reopen;
+      state.reopen = null;
+      if (event.conversation === state.current && reopen) chatWith(reopen);
+      else if (event.conversation === state.current) open(state.conversations[0]?.id || "");
       else renderChats();
+    } else if (event.type === "forgotten") {
+      const bot = state.bots.find((item) => item.name === event.bot);
+      toast(`${bot?.display || "It"} starts fresh with you.`);
     } else if (event.type === "conversations") {
       state.conversations = event.items;
       renderChats();

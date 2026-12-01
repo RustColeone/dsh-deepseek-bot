@@ -19,6 +19,8 @@ function prettyJson (text) {
 export function activity (name, args = {}) {
   if (/^(computer|computers)_/.test(name)) return hubActivity(name, args)
   if (name === 'chat_send_file') return 'sending a file to the chat'
+  if (name === 'chat_search') return args.query ? `looking back for "${String(args.query).slice(0, 40)}"` : 'looking back through the chats'
+  if (name === 'chat_read') return 'reading back through a chat'
   const command = args.command || args.script
   if (command) return `running ${String(command).split(/\s+/).slice(0, 4).join(' ').slice(0, 60)}`
   const where = args.path || args.file_path || args.pattern || args.url || args.query
