@@ -61,7 +61,9 @@
   window.hubAvatar = avatar;
   const chatOf = (id) => state.conversations.find((chat) => chat.id === id);
   const botsOf = (chat) => (chat?.bots ? state.bots.filter((bot) => chat.bots.includes(bot.name)) : state.bots);
-  const isDirect = (chat) => botsOf(chat).length === 1 && state.bots.length > 1;
+  /** A bot's own chat (it alone) goes by the bot's name, as it is now; a group chat by its title. */
+  const ownBot = (chat) => (chat?.bots?.length === 1 ? state.bots.find((bot) => bot.name === chat.bots[0]) : null);
+  const nameOf = (chat) => ownBot(chat)?.display || chat?.title || chat?.id || "Chat";
   const botByDisplay = (display) => state.bots.find((bot) => bot.display === display);
 
   // ---- panels: chats on the left, who and what is here on the right ---------------------------------
@@ -165,7 +167,7 @@
         direct.type = "button";
         direct.title = `Message ${bot.display} alone`;
         direct.setAttribute("aria-label", direct.title);
-        direct.onclick = () => { startChat([bot.name]); if (level() === "narrow") setPanel("members", false); };
+        direct.onclick = () => { chatWith(bot.name); if (level() === "narrow") setPanel("members", false); };
         row.append(direct);
       }
       card.append(row);
@@ -243,7 +245,7 @@
       opener.onclick = () => { open(chat.id); if (level() === "narrow") setPanel("sidebar", false); };
       const text = make("span", "chat-text");
       const top = make("span", "chat-top");
-      top.append(make("strong", "chat-name", chat.title || chat.id),
+      top.append(make("strong", "chat-name", nameOf(chat)),
         make("span", "chat-side", botsOf(chat).length > 1 ? "group" : ""));
       text.append(top, make("span", "chat-last", lastLine(chat)));
       opener.append(chatFaces(chat), text);
@@ -287,11 +289,11 @@
     const chat = chatOf(state.current);
     const members = botsOf(chat);
     $("#chat-faces").replaceChildren(chat ? chatFaces(chat) : make("span"));
-    $("#chat-title").textContent = chat ? chat.title : "Chat";
-    $("#chat-title").classList.add("can-rename");
-    $("#chat-title").title = "Rename";
+    $("#chat-title").textContent = chat ? nameOf(chat) : "Chat";
+    $("#chat-title").classList.toggle("can-rename", Boolean(chat && !ownBot(chat)));
+    $("#chat-title").title = chat && !ownBot(chat) ? "Rename" : "";
     $("#chat-sub").textContent = members.length === 1 ? `with ${members[0].display}` : members.map((bot) => bot.display).join(", ");
-    document.title = `${chat ? chat.title + " · " : ""}${state.title}`;
+    document.title = `${chat ? nameOf(chat) + " · " : ""}${state.title}`;
     $("#empty-title").textContent = members.length === 1 ? `Just you and ${members[0].display}.` : `${members.map((bot) => bot.display).join(", ")} are here.`;
     // a phone's box is narrow: the hint about @ only where it fits
     const roomy = window.matchMedia("(min-width: 600px)").matches;
@@ -309,10 +311,11 @@
     const menu = $("#chat-menu");
     menu.replaceChildren();
     state.menuFor = chat.id;
+    // a bot's own chat keeps its name, and starts over rather than going: its bot is still a contact
     const entries = [
-      ["✏️ Rename", () => rename(chat)],
+      ...(ownBot(chat) ? [] : [["✏️ Rename", () => rename(chat)]]),
       [chat.pinned ? "📌 Unpin" : "📌 Pin to top", () => transmit({ type: "pin", conversation: chat.id, pinned: !chat.pinned })],
-      ["🗑️ Delete", () => remove(chat), "danger"],
+      ownBot(chat) ? ["🧹 Start over", () => remove(chat), "danger"] : ["🗑️ Delete", () => remove(chat), "danger"],
     ];
     for (const [label, action, style] of entries) {
       const item = make("button", "menu-item" + (style ? ` menu-${style}` : ""), label);
@@ -331,7 +334,10 @@
     if (title && title.trim()) transmit({ type: "rename", conversation: chat.id, title: title.trim() });
   }
   function remove(chat) {
-    if (confirm(`Delete “${chat.title || chat.id}”? Its messages and files are deleted from the hub.`)) {
+    const ask = ownBot(chat)
+      ? `Start over with ${nameOf(chat)}? This chat's messages and files are deleted from the hub.`
+      : `Delete “${nameOf(chat)}”? Its messages and files are deleted from the hub.`;
+    if (confirm(ask)) {
       transmit({ type: "delete", conversation: chat.id });
     }
   }
@@ -578,6 +584,7 @@
                              maxUploadMB: s.maxUploadMB });
       state.progress = new Map(s.progress.map((run) => [run.run_id, run]));
       $("#user-name").textContent = s.user.name;
+      $("#user-face").textContent = [...s.user.name][0]?.toUpperCase() ?? "";
       for (const pending of state.pending.splice(0)) state.ws.send(JSON.stringify(pending));
       if (!state.conversations.some((chat) => chat.id === state.current)) { open(s.default); return; }
       renderChats();
@@ -809,59 +816,116 @@
     }
   });
 
-  // ---- new chats: pick who is in it ------------------------------------------------------------------
-  function startChat(names) {
-    if (names.length === 1 && state.bots.length > 1) {
-      const existing = state.conversations.find((chat) => chat.bots?.length === 1 && chat.bots[0] === names[0]);
-      if (existing) { open(existing.id); return; }
-    }
-    const everyone = names.length === state.bots.length;
+  // ---- contacts: a bot is a contact, with one chat of its own; several picked make a group chat ----------
+  const HINT = "Tap someone to chat. Hold, or tap a picture, to pick several for a group chat.";
+  /** A bot's own chat: the one made for it, else (a hub with it alone) a chat of every bot. */
+  const chatOfBot = (name) => state.conversations.find((chat) => chat.bots?.length === 1 && chat.bots[0] === name) ||
+    (state.bots.length === 1 && state.bots[0].name === name ? state.conversations.find((chat) => !chat.bots) : null);
+  function newChat(names, title) {
     const id = `chat-${Date.now().toString(36)}`;
-    const title = names.length === 1 && state.bots.length > 1 ? state.bots.find((bot) => bot.name === names[0])?.display : "New chat";
-    state.conversations.unshift({ id, title, bots: everyone ? null : names, pinned: false, last: null });
-    transmit({ type: "new", conversation: id, title, ...(everyone ? {} : { bots: names }) });
+    state.conversations.unshift({ id, title, bots: names, pinned: false, last: null });
+    transmit({ type: "new", conversation: id, title, bots: names });
     open(id);
   }
-  function showPicker() {
-    if (state.bots.length < 2) { startChat(state.bots.map((bot) => bot.name)); return; }
+  function chatWith(name) {
+    const existing = chatOfBot(name);
+    if (existing) open(existing.id);
+    else newChat([name], state.bots.find((bot) => bot.name === name)?.display || name);
+    if (level() === "narrow") setPanel("sidebar", false);
+  }
+  const chosen = new Set();
+  function showContacts() {
+    chosen.clear();
+    renderContacts();
+    $("#picker").hidden = false;
+  }
+  const hideContacts = () => { $("#picker").hidden = true; chosen.clear(); };
+  function renderContacts() {
     const list = $("#picker-list");
     list.replaceChildren();
-    for (const bot of state.bots) {
-      const option = paint(make("label", "picker-option"), keyOf(bot.display));
-      const box = make("input");
-      box.type = "checkbox";
-      box.value = bot.name;
-      box.checked = true;
-      box.onchange = pickerChanged;
-      option.append(box, avatar(bot.display), make("span", "picker-name", bot.display));
-      if (bot.home) option.append(make("span", "picker-home", `on ${bot.home}`));
-      list.append(option);
+    if (state.user.role === "owner") {
+      // the special contact on top: not someone to chat with, but a new one to make
+      const add = make("button", "contact contact-new");
+      add.type = "button";
+      const plus = make("span", "avatar contact-plus", "＋");
+      const text = make("span", "contact-text");
+      text.append(make("span", "contact-name", "New contact"), make("span", "contact-about", "Make a bot: its name, picture, personality and model."));
+      add.append(plus, text);
+      add.onclick = () => { hideContacts(); window.hubSettings?.open("bots", { bot: { new: true } }); };
+      list.append(add);
     }
-    pickerChanged();
-    $("#picker").hidden = false;
-    $("#picker-start").focus();
+    for (const bot of state.bots) {
+      const row = paint(make("button", "contact"), keyOf(bot.display));
+      row.type = "button";
+      row.setAttribute("role", "listitem");
+      const text = make("span", "contact-text");
+      const about = [bot.home ? `on ${bot.home}` : "", bot.description || ""].filter(Boolean).join(" · ");
+      text.append(make("span", "contact-name", bot.display), make("span", "contact-about", about));
+      row.append(avatar(bot.display), make("span", "contact-check", "✓"), text);
+      pickable(row, bot.name);
+      list.append(row);
+    }
+    if (!state.bots.length) list.append(make("div", "chats-none", "No bots yet."));
+    picked();
   }
-  const picked = () => [...document.querySelectorAll("#picker-list input:checked")].map((box) => box.value);
-  function pickerChanged() {
-    const chosen = picked();
-    $("#picker-start").disabled = !chosen.length;
-    $("#picker-start").textContent = !chosen.length ? "Pick someone" : chosen.length === 1
-      ? `Message ${state.bots.find((bot) => bot.name === chosen[0])?.display}` : chosen.length === state.bots.length
-        ? "Start with everyone" : `Start with ${chosen.length}`;
+  /** What picking shows: each row's mark, the hint, and the group chat button. */
+  function picked() {
+    for (const row of document.querySelectorAll("#picker-list .contact[data-name]")) {
+      row.setAttribute("aria-pressed", String(chosen.has(row.dataset.name)));
+    }
+    $("#picker").classList.toggle("is-picking", chosen.size > 0);
+    $("#picker-actions").hidden = !chosen.size;
+    $("#picker-hint").textContent = !chosen.size ? HINT : chosen.size === 1 ? "Pick at least one more for a group chat." : `${chosen.size} picked.`;
+    $("#picker-start").disabled = chosen.size < 2;
+    $("#picker-start").textContent = chosen.size < 2 ? "Group chat" : `Group chat with ${chosen.size}`;
   }
-  const hidePicker = () => { $("#picker").hidden = true; };
-  $("#picker-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const chosen = picked();
-    if (!chosen.length) return;
-    hidePicker();
-    startChat(chosen);
+  /** A tap opens the bot's chat; a hold, a tap on its picture, or any tap while picking picks it. */
+  function pickable(row, name) {
+    row.dataset.name = name;
+    let timer = 0;
+    let held = false;
+    let from = null;
+    const stop = () => clearTimeout(timer);
+    const pick = () => { chosen.has(name) ? chosen.delete(name) : chosen.add(name); picked(); };
+    row.addEventListener("pointerdown", (event) => {
+      held = false;
+      from = { x: event.clientX, y: event.clientY };
+      stop();
+      timer = setTimeout(() => { held = true; navigator.vibrate?.(12); pick(); }, 450);
+    });
+    row.addEventListener("pointermove", (event) => {
+      if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 10) stop();
+    });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) row.addEventListener(type, stop);
+    row.addEventListener("contextmenu", (event) => event.preventDefault());
+    row.addEventListener("click", (event) => {
+      if (held) { held = false; return; }
+      if (chosen.size || event.target.closest(".avatar")) { pick(); return; }
+      hideContacts();
+      chatWith(name);
+    });
+  }
+  $("#picker-start").onclick = () => {
+    const names = state.bots.map((bot) => bot.name).filter((name) => chosen.has(name));
+    if (names.length < 2) return;
+    hideContacts();
+    newChat(names, "New chat");
     if (level() === "narrow") setPanel("sidebar", false);
-  });
-  $("#picker-cancel").onclick = hidePicker;
-  $("#picker").addEventListener("click", (event) => { if (event.target.id === "picker") hidePicker(); });
-  $("#new-chat").onclick = showPicker;
-  $("#chat-title").onclick = () => { const chat = chatOf(state.current); if (chat) rename(chat); };
+  };
+  $("#picker-clear").onclick = () => { chosen.clear(); picked(); };
+  $("#picker-close").onclick = hideContacts;
+  $("#picker").addEventListener("click", (event) => { if (event.target.id === "picker") hideContacts(); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("#picker").hidden) hideContacts(); });
+  $("#open-contacts").onclick = showContacts;
+  // a bot just made: open its chat
+  window.hubContacts = {
+    made (name, tries = 20) {
+      if (!name) return;
+      if (state.bots.some((bot) => bot.name === name) || tries <= 0) chatWith(name);
+      else setTimeout(() => window.hubContacts.made(name, tries - 1), 100);
+    },
+  };
+  $("#chat-title").onclick = () => { const chat = chatOf(state.current); if (chat && !ownBot(chat)) rename(chat); };
   $("#chat-search").addEventListener("input", (event) => { state.search = event.target.value; renderChats(); });
   $("#toggle-sidebar").onclick = () => setPanel("sidebar", !isOpen("sidebar"));
   $("#close-sidebar").onclick = () => setPanel("sidebar", false);
@@ -869,6 +933,7 @@
   $("#close-members").onclick = () => setPanel("members", false);
   $("#scrim").onclick = closePanels;
   $("#user-tab").onclick = () => window.hubSettings?.open("account");
+  $("#open-settings").onclick = () => window.hubSettings?.open(state.user?.role === "owner" ? "bots" : "account");
   $("#add-computer").onclick = () => window.hubSettings?.open("computers", { add: true });
   for (const query of Object.values(media)) query.addEventListener("change", (event) => event.matches && applyLevel());
   window.addEventListener("resize", fitWidths);

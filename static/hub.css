@@ -1,5 +1,11 @@
 /* What the hub adds to Chimera's look (style.css): computers, job cards, replies as they are written, settings. */
-.user-tab { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 6px 12px; }
+/* the chats' foot: you (your account) and the settings */
+.sidebar-foot { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); margin: 0 -14px -14px;
+                padding: 8px 10px; }
+.you { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px; border: 0; border-radius: 12px;
+       background: transparent; color: inherit; font: inherit; font-weight: 800; text-align: left; cursor: pointer; }
+.you:hover { background: var(--panel); }
+.you .user-name { display: block; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .small-button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; padding: 5px 11px;
                 font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
 .small-button.is-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -129,4 +135,34 @@
 @media (max-width: 760px) {
   .new-bot { grid-template-columns: 1fr; }
   .bot-face { flex-direction: row; flex-wrap: wrap; }
+}
+
+/* contacts: a bot is a contact; the first row makes a new one; a hold or a tap on a picture picks several for a group */
+.picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.contact { box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 14px;
+           background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; position: relative;
+           -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.contact:hover { background: var(--panel); }
+.contact .avatar { width: 42px; height: 42px; }
+.contact-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.contact-name { font-weight: 800; color: var(--ci, inherit); }
+.contact-about { color: var(--muted); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-about:empty { display: none; }
+.contact-plus { background: var(--accent); color: var(--accent-ink); font-size: 22px; }
+.contact-new .contact-name { color: inherit; }
+.contact-new { border-bottom: 1px solid var(--line); border-radius: 14px 14px 0 0; margin-bottom: 4px; }
+.picker.is-picking .contact-new { opacity: .45; pointer-events: none; }
+/* picked: a mark over the picture */
+.contact-check { position: absolute; left: 36px; top: 34px; width: 20px; height: 20px; border-radius: 50%; display: none;
+                 place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 900;
+                 border: 2px solid var(--paper); }
+.contact[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.contact[aria-pressed="true"] .contact-check { display: grid; }
+.picker.is-picking .contact:not([aria-pressed="true"]):not(.contact-new) .avatar { opacity: .7; }
+.picker-actions[hidden] { display: none; }
+@media (max-width: 760px) {
+  /* a phone: the list fills the screen from the bottom up, like a sheet */
+  .picker { place-items: end stretch; grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .picker-card { box-sizing: border-box; width: 100%; max-height: 88dvh; border-radius: 22px 22px 0 0;
+                 padding: 16px 14px max(16px, env(safe-area-inset-bottom, 0px)); }
 }

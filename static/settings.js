@@ -96,7 +96,7 @@
       "connects out to this hub: it needs no open port. A bot asks you before running anything or moving a file on a computer whose " +
       "policy is ask; the computer's own policy file has the last word."));
     const add = make("form", "settings-form add-computer");
-    const name = textInput("text", "name", "e.g. ROG", "off");
+    const name = textInput("text", "name", "e.g. home-pc", "off");
     add.append(make("h4", "", "Add a computer"), field("Its name", name), make("button", "small-button is-primary", "Get a pairing code"));
     add.onsubmit = async (event) => {
       event.preventDefault();
@@ -367,9 +367,11 @@
       if (living && current && !payload.prompt) delete payload.prompt;
       try {
         if (current) await api("api/bots/update", { name: current.name, ...payload });
-        else await api("api/bots", { ...payload, ...(draft.home ? { home: draft.home } : {}) });
-        toast(current ? `Saved ${payload.display || current.display}.` : `${payload.display} is here: start a chat with it.`);
+        const made = current ? null : await api("api/bots", { ...payload, ...(draft.home ? { home: draft.home } : {}) });
+        toast(current ? `Saved ${payload.display || current.display}.` : `${payload.display} is in your contacts.`);
         editing = null;
+        // a new contact: its chat opens, once the page knows the bot
+        if (made?.bot?.name) { dialog.hidden = true; window.hubContacts?.made(made.bot.name); return; }
         render();
       } catch (error) { toast(error.message); }
     });

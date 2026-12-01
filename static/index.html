@@ -20,17 +20,11 @@
 </head>
 <body>
   <div class="app" id="app">
-    <header class="site-header">
-      <span class="site-brand"><span class="site-name">{{title}}</span><span class="site-page"></span></span>
-      <div class="site-end">
-        <button class="user-tab" id="user-tab" type="button" title="Settings">⚙️ <span id="user-name"></span></button>
-      </div>
-    </header>
     <div class="scrim" id="scrim" hidden></div>
     <aside class="sidebar" id="sidebar" aria-labelledby="chats-title">
       <div class="sidebar-head">
         <h1 class="sidebar-title" id="chats-title">Chats</h1>
-        <button class="new-chat" id="new-chat" type="button">New chat</button>
+        <button class="new-chat" id="open-contacts" type="button">Contacts</button>
         <button class="icon-button only-narrow" id="close-sidebar" type="button" aria-label="Close">✕</button>
       </div>
       <label class="chat-search">
@@ -40,6 +34,12 @@
         <input type="search" id="chat-search" placeholder="Search chats" autocomplete="off">
       </label>
       <nav class="chats" id="chats" aria-label="Your chats"></nav>
+      <div class="sidebar-foot">
+        <button class="you" id="user-tab" type="button" title="Your account">
+          <span class="user-face" id="user-face" aria-hidden="true"></span><span class="user-name" id="user-name"></span>
+        </button>
+        <button class="icon-button" id="open-settings" type="button" aria-label="Settings" title="Settings">⚙️</button>
+      </div>
       <div class="resizer" id="resize-sidebar" role="separator" aria-orientation="vertical"
            title="Drag to resize · double-click to reset"></div>
     </aside>
@@ -107,15 +107,18 @@
   <div class="menu" id="chat-menu" role="menu" hidden></div>
   <div class="viewer" id="viewer" hidden><img alt=""></div>
   <div class="picker" id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
-    <form class="picker-card" id="picker-form">
-      <div class="picker-title" id="picker-title">New chat</div>
-      <div class="picker-hint">Who's in it? Pick one for a direct chat, several for a group.</div>
-      <div class="picker-list" id="picker-list"></div>
-      <div class="picker-actions">
-        <button class="picker-cancel" id="picker-cancel" type="button">Cancel</button>
-        <button class="picker-start" id="picker-start" type="submit">Start</button>
+    <div class="picker-card">
+      <div class="picker-head">
+        <div class="picker-title" id="picker-title">Contacts</div>
+        <button class="icon-button" id="picker-close" type="button" aria-label="Close">✕</button>
       </div>
-    </form>
+      <div class="picker-hint" id="picker-hint"></div>
+      <div class="picker-list" id="picker-list" role="list"></div>
+      <div class="picker-actions" id="picker-actions" hidden>
+        <button class="picker-cancel" id="picker-clear" type="button">Cancel</button>
+        <button class="picker-start" id="picker-start" type="button">Group chat</button>
+      </div>
+    </div>
   </div>
   <div class="dialog" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="dialog-card">

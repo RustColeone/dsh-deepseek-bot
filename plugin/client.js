@@ -53,7 +53,7 @@ window.__ModuleLoader__.load({
       'hub.accessHelp': 'For use away from home, Tailscale or WireGuard is safest. Anywhere without https sends passwords readable.',
       'hub.name': 'Page title',
       'hub.hostnames': 'Names it is opened by',
-      'hub.hostnamesHelp': 'Comma separated, like rog.tail1234.ts.net. Addresses on this network work without.',
+      'hub.hostnamesHelp': 'Comma separated, like home-pc.tail1234.ts.net. Addresses on this network work without.',
       'hub.upload': 'Largest attachment (MB)',
       'hub.permission': 'The hub\'s bots, on this computer',
       'node.title': 'What the hub may do here',

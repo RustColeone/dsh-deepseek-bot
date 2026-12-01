@@ -118,18 +118,17 @@ kbd { background: var(--panel); border: 1px solid var(--line); border-radius: 6p
            background: var(--panel); }
 .stamina[hidden] { display: none; }
 
-/* ---- the chat page: the header across the top, then three cards (chats, the chat, who is in it) ---- */
+/* ---- the chat page: three cards (chats, the chat, who is in it); your account and settings at the chats' foot ---- */
 :root { --sidebar-w: 300px; --members-w: 280px; }
 /* The visible area, not the screen: app.js sets --app-top/--app-height from the visual viewport, so a phone's
    keyboard shrinks the app (header and composer stay in view) instead of covering or scrolling it. */
 .app { --gutter: max(var(--gap), calc((100vw - 1280px) / 2 + 24px));
        display: grid; position: fixed; left: 0; right: 0; top: var(--app-top, 0px); height: var(--app-height, 100dvh);
-       grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
-       padding: 0 var(--gutter) var(--gap); }
-.app > .site-header { grid-column: 1 / -1; grid-row: 1; margin: 0 calc(-1 * var(--gutter)) var(--gap); }
-.sidebar { grid-column: 1; grid-row: 2; width: var(--sidebar-w); position: relative; margin-right: var(--gap); }
-.room { grid-column: 2; grid-row: 2; }
-.members { grid-column: 3; grid-row: 2; width: var(--members-w); position: relative; margin-left: var(--gap); }
+       grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
+       padding: var(--gap) var(--gutter); }
+.sidebar { grid-column: 1; grid-row: 1; width: var(--sidebar-w); position: relative; margin-right: var(--gap); }
+.room { grid-column: 2; grid-row: 1; }
+.members { grid-column: 3; grid-row: 1; width: var(--members-w); position: relative; margin-left: var(--gap); }
 .sidebar, .room, .members { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius);
                             min-height: 0; overflow: hidden; }
 body:not(.show-sidebar) .sidebar, body:not(.show-members) .members { display: none; }
@@ -484,11 +483,8 @@ body.is-dragging .composer-row { border: 2px dashed var(--accent); }
 /* ---- medium: the class list folds away; phones: the panels slide over the chat, the places bar along the bottom ---- */
 @media (max-width: 760px) {
   .app { --gutter: 0px; grid-template-columns: minmax(0, 1fr); padding: 0; }
-  .app > .site-header { margin: 0; }
   body.has-places:not(.keyboard-open) .app { padding-bottom: 68px; }
-  .site-header { grid-template-columns: 1fr auto; padding: 10px 16px; }
-  .site-name { display: none; }
-  .site-page { display: inline; font-size: 17px; }
+  .sidebar-foot { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .places-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; display: grid; grid-auto-flow: column;
                 grid-auto-columns: minmax(0, 1fr); gap: 0; padding: 6px 6px max(10px, env(safe-area-inset-bottom, 0px));
                 background: var(--paper); border-top: 1px solid var(--line); }

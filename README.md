@@ -126,6 +126,11 @@ The owner makes and changes the bots on the page: ⚙️ Settings → **Bots**. 
 - **Whether it may use your computers** (still asking first, as each computer's policy says), and **who may chat
   with it**: everyone on the hub, or only you.
 
+**A bot is a contact.** **Contacts**, at the top of the chats, lists them. Tap one to open its own chat, one per bot and
+person: it goes by the bot's name, and *Start over* in its menu clears it. Hold one, or tap its picture, to pick several,
+then **Group chat** makes a chat of them. The first row, **New contact**, makes a bot (the owner's), and its chat opens
+once it is made. Your account and ⚙️ Settings are at the foot of the chats.
+
 A fresh hub starts with one bot, DeepSeek. Bots listed in the hub profile's config (`bots:`) show on the page too,
 locked: only their picture changes there. An edited bot's next answer, in every chat, is the new one's; its chats
 keep their memory.

@@ -186,7 +186,16 @@ describe('hub', () => {
     const hello = await page.next(event => event.type === 'hello')
     assert.equal(hello.state.user.name, 'leo')
     assert.deepEqual(hello.state.bots.map(bot => bot.display), ['Echo', 'Parrot'])
-    const chat = hello.state.default
+    // A bot is a contact: a new account starts in its first bot's own chat, and a bot never gets a second one.
+    const [echoName, parrotName] = hello.state.bots.map(bot => bot.name)
+    const own = hello.state.conversations.find(item => item.id === hello.state.default)
+    assert.deepEqual(own.bots, [echoName])
+    assert.equal(own.title, 'Echo')
+    page.send({ type: 'new', conversation: 'chat-echo-again', title: 'Echo', bots: [echoName] })
+    page.send({ type: 'new', conversation: 'chat-group', title: 'New chat', bots: [echoName, parrotName] })
+    const listed = await page.next(event => event.type === 'conversations' && event.items.some(item => item.id === 'chat-group'))
+    assert.ok(!listed.items.some(item => item.id === 'chat-echo-again'))
+    const chat = 'chat-group'
     page.send({ type: 'send', conversation: chat, id: 'm1', text: 'hello there' })
     assert.ok((await page.next(event => event.type === 'ack' && event.id === 'm1')).ok)
     await page.next(event => event.type === 'message' && event.item.kind === 'user')
