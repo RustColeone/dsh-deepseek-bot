@@ -151,7 +151,7 @@ window.__ModuleLoader__.load({
       'node.tasks': '来自集会小机器人的任务',
       'node.tasks.any': '接受',
       'node.tasks.never': '拒绝',
-      'node.permission': '住在这里的代理',
+      'node.permission': '住在这里的 AI 代理',
       'permission.workspace-write': '在自己的文件夹里工作，其他操作先问',
       'permission.danger-full-access': '可以不问就做任何事',
       'permission.help': 'DSH 的确认请求会以卡片的形式出现在集会的聊天里。',

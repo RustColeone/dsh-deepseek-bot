@@ -417,7 +417,7 @@
     "contacts.pickOneMore": "拉小群的话还需要再选一个人。",
     "contacts.picked": "已选 {count} 个。",
     "contacts.groupChat": "群聊",
-    "contacts.groupChatWith": "和 {count} 个成员建立群聊",
+    "contacts.groupChatWith": "和 {count} 个小机器人建立群聊",
 
     "settings.title": "设置",
     "settings.tab.bots": "小机器人",
@@ -474,7 +474,7 @@
     "computers.offlineBots": "小机器人可以住在运行带 dsh-hub 插件的 DSH 的电脑上。这台电脑现在离线。",
     "computers.addBot": "在 {name} 上添加小机器人",
     "bots.ownerOnly": "只有主人可以管理小机器人。",
-    "bots.about": "你和这个集会的成员一起聊天的小机器人。小机器人用它所在电脑的 DSH 思考：集会的，或者那台电脑自己的登录。",
+    "bots.about": "你和集会里的大家一起聊天的小机器人。小机器人用它所在电脑的 DSH 思考：集会的，或者那台电脑自己的登录。",
     "bots.onHub": "在集会上",
     "bots.fromConfig": "来自配置",
     "bots.onlyYou": "仅你可用",
