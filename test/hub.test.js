@@ -90,9 +90,15 @@ function fakeNodeBrain ({ posted, heard }) {
       return bot
     },
     async remove (name) { bots.splice(bots.findIndex(bot => bot.name === name), 1) },
-    async run ({ mode, bot, session, text, sink, approve, postFile, lookup }) {
-      heard.push({ mode, bot, session, text })
+    async run ({ mode, bot, session, text, notes, sink, approve, postFile, lookup }) {
+      heard.push({ mode, bot, session, text, notes })
       sink.activity('thinking…')
+      // its notes are the hub's: they come with the turn, and it writes them there
+      const remember = /remember (.+)$/.exec(text)
+      if (remember) {
+        const { notes: kept } = await lookup('note_write', { text: remember[1] })
+        return { text: `noted ${kept.length}`, session }
+      }
       // its chat_search runs on the hub, over its chats there
       const back = /look back (.+)$/.exec(text)
       if (back) {
@@ -242,13 +248,30 @@ describe('hub', () => {
     await answer('chat-group')
     assert.equal(await answer(own), `[Back in your own chat with leo] · session ${session}`)
 
-    // Told to forget you, it starts a new session; the chats stay.
+    // It writes notes about you, kept apart from its session: in front of it on every call, in every chat, and on the page.
+    const unwrap = text => JSON.parse(text.replace(/^```json\n|\n```$/g, ''))
+    const wrote = unwrap(await said(own, 'n1', 'note leo flies to Tokyo on 2027-01-10')).notes
+    assert.deepEqual(wrote.map(note => note.text), ['leo flies to Tokyo on 2027-01-10'])
+    await page.next(event => event.type === 'notes' && event.bot === 'echo' && event.notes.length === 1)
+    assert.match(await said('chat-group', 'n2', '@Echo my notes'), /^Your notes about leo,[\s\S]*\n- \[\d+\] leo flies to Tokyo on 2027-01-10$/)
+    // You change them on the page too.
+    page.send({ type: 'notes', bot: 'echo', change: 'write', text: 'likes window seats' })
+    const two = await page.next(event => event.type === 'notes' && event.bot === 'echo' && event.notes.length === 2)
+    page.send({ type: 'notes', bot: 'echo', change: 'remove', id: two.notes[0].id })
+    const left = await page.next(event => event.type === 'notes' && event.bot === 'echo' && event.notes.length === 1)
+    assert.equal(left.notes[0].text, 'likes window seats')
+    page.send({ type: 'notes', bot: 'parrot', change: 'write', text: '{{not a variable}}' })
+    await page.next(event => event.type === 'notes' && event.bot === 'parrot' && event.notes.length === 1)
+    assert.equal(hub.hub.store.notes('echo', owner).length, 1) // each bot's own
+
+    // Told to forget you, it starts a new session and drops its notes; the chats stay.
     page.send({ type: 'forget_bot', bot: 'echo' })
     await page.next(event => event.type === 'forgotten' && event.bot === 'echo')
+    assert.equal(hub.hub.store.notes('echo', owner).length, 0)
     const fresh = await said(own, 's7', 'where')
     assert.match(fresh, /^\(no label: the same chat as before\) · session echo-echo-/)
     assert.ok(!fresh.endsWith(session))
-    assert.equal(hub.hub.store.history(own, 0, 100).length, 10) // its five messages here and its answers, all still there
+    assert.equal(hub.hub.store.history(own, 0, 100).length, 12) // its six messages here and its answers, all still there
 
     // Parrot looks back only at chats it is in: "look back" was said in Echo's own chat too, which it never sees.
     const parrot = JSON.parse((await said('chat-group', 's8', '@Parrot look back look back')).replace(/^```json\n|\n```$/g, '')).found
@@ -408,6 +431,15 @@ describe('hub', () => {
     page.send({ type: 'send', conversation: 'chat-rog', id: 'r3', text: 'look back please' })
     const looked = await page.next(event => event.type === 'message' && event.item.kind === 'text' && event.item.conversation === 'chat-rog', 20000)
     assert.equal(looked.item.text, 'found 3 in chat-rog') // r1, its answer to it, and r3 itself
+
+    // Its notes about you are kept on the hub: it writes one there, and the next turn brings them along.
+    page.send({ type: 'send', conversation: 'chat-rog', id: 'r4', text: 'remember the 4K monitor is on HDMI 2' })
+    const noted = await page.next(event => event.type === 'message' && event.item.kind === 'text' && event.item.conversation === 'chat-rog', 20000)
+    assert.equal(noted.item.text, 'noted 1')
+    assert.deepEqual(heard.at(-1).notes, { person: 'leo', list: [] })
+    page.send({ type: 'send', conversation: 'chat-rog', id: 'r5', text: 'hello again' })
+    await page.next(event => event.type === 'message' && event.item.kind === 'text' && event.item.conversation === 'chat-rog', 20000)
+    assert.deepEqual(heard.at(-1).notes.list.map(note => note.text), ['the 4K monitor is on HDMI 2'])
 
     // The owner adds a bot to live there from the page.
     const node = hub.nodes.list()[0]

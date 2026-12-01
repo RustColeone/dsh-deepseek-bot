@@ -177,3 +177,16 @@
 .faces.is-one { position: relative; }
 .faces.is-one .presence { width: 10px; height: 10px; right: -1px; bottom: -1px; box-shadow: 0 0 0 2px var(--paper); }
 .contact[aria-pressed="true"] .contact-face .presence { display: none; }  /* the pick mark sits there */
+
+/* a bot's notes about you, in its own chat (app.js renderNotes) */
+.notes { border-top: 1px solid var(--line); margin-top: 4px; }
+.notes[hidden] { display: none; }
+.notes-head { padding-top: 12px; }
+.note-list { list-style: none; margin: 0; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px; }
+.note { display: flex; align-items: flex-start; gap: 4px; border-radius: 10px; }
+.note:hover { background: var(--panel); }
+.note-text { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: .86rem;
+             text-align: left; padding: 6px 8px; cursor: pointer; overflow-wrap: anywhere; }
+.note-drop { border: 0; background: transparent; color: var(--muted); padding: 6px 8px; cursor: pointer; border-radius: 8px; }
+.note-drop:hover { color: #b4512d; }
+.note-none { color: var(--muted); font-size: .85rem; padding: 4px 8px; }

@@ -1,13 +1,16 @@
 // The hub's brain inside DeepSeek Harness: each bot is a DSH agent with one session per person, for all their chats with
-// it (the hub keeps which session is whose, and says in each message which chat it comes from), kept across restarts. A bot is chatty, not a coding agent: its agent preset is the bot's
-// persona as the whole system prompt, the time, compaction, and (if it may use them) the hub's computer tools, with no
-// workspace tools. It thinks with its own model, or DSH's default.
+// it (the hub keeps which session is whose, and says in each message which chat it comes from), kept across restarts.
+// A bot is chatty, not a coding agent: its agent preset is the bot's persona as the whole system prompt, the time,
+// compaction, and (if it may use them) the hub's computer tools, with no workspace tools. It thinks with its own model,
+// or DSH's default. Its notes about the person it is talking with end its system prompt: the dsh_hub_notes prompt
+// variable, filled in for each model call from the session's person (lib/notes.js), which no compaction reaches.
 //
 // The bots are the hub's (lib/bots.js); sync() is told whenever they change. A bot whose persona, model or tools
 // changed gets a fresh preset, and its live agents are let go, so its next answer (in every chat, whose sessions
 // resume) is the new one's. Running the agents is runner.js's; a DSH approval for one of them becomes an approval card.
 import fs from 'node:fs'
 import { CHATS_PERSONA, CHAT_TOOL_DEFINITIONS } from '../lib/chat-tools.js'
+import { NOTES_VARIABLE, NOTE_TOOL_DEFINITIONS, literal } from '../lib/notes.js'
 import { messageText } from '../lib/text.js'
 import { agentRunner } from './runner.js'
 
@@ -18,9 +21,9 @@ export const STARTERS = [
   { name: 'deepseek', display: 'DeepSeek', description: 'Your assistant on the hub.', preset: 'assistant' },
 ]
 
-function persona (bot, title) {
+function persona (bot, title, notes = false) {
   return [
-    bot.prompt || `You are ${bot.display}, an assistant people chat with in ${title}, a chat app that runs on their own computers.`,
+    literal(bot.prompt || '') || `You are ${bot.display}, an assistant people chat with in ${title}, a chat app that runs on their own computers.`,
     '',
     'This is a chat, not a coding session: answer like a person in a messaging app, naturally and briefly (a few ' +
     'sentences unless more is asked for), in the language you are written to. Use Markdown only when it helps.',
@@ -40,6 +43,8 @@ function persona (bot, title) {
     '',
     'In a group chat, when a message is for another bot, or a part of the work suits them better, say so and @mention ' +
     'them: they answer next. Messages from others appear as "Name: text".',
+    // its notes about the person it is talking with, filled in for each model call
+    ...(notes ? ['', `{{${NOTES_VARIABLE}}}`] : []),
   ].join('\n')
 }
 
@@ -60,12 +65,28 @@ export async function dshBrain (ctx, options) {
   const sessions = new Map() // name -> Set of its sessions this brain has run
   let syncing = Promise.resolve()
 
+  // A bot's notes about the person its session is with: a prompt variable, filled in for each model call. Without DSH's
+  // system prompt service there is no variable, and the personas leave it out.
+  const notesOf = new Map() // session id -> () => its notes' text
+  let offNotes = null
+  try {
+    offNotes = ctx.systemPrompt?.variable?.(NOTES_VARIABLE, context => {
+      const id = context?.session?.id ?? context?.agent?.session?.id // (DSH versions differ in what they hand over)
+      try { return notesOf.get(id)?.() ?? '' } catch (error) {
+        log('notes_failed', { error: String(error?.message || error) })
+        return ''
+      }
+    }) ?? null
+  } catch (error) { log('notes_variable_failed', { error: String(error?.message || error) }) }
+  const withNotes = Boolean(offNotes)
+  const personaOf = bot => persona(bot, options.title, withNotes)
+
   /** One preset per bot: its persona, the time, compaction, and nothing of DSH's workspace tools. */
   const register = bot => ctx.agentPresets.register({
     id: PRESET + bot.name, name: `${bot.display} (hub)`, description: `${bot.display} on the hub's chat page`, order: 90,
     plugins: [
       { id: 'persona', name: '@deepseek-ai/dsh-persona',
-        config: { prefix: persona(bot, options.title), complete: true, includeRuntimeContext: false } },
+        config: { prefix: personaOf(bot), complete: true, includeRuntimeContext: false } },
       { id: 'time-context', name: '@deepseek-ai/dsh-time-context' },
       { id: 'compaction', name: 'cordis:group', group: true, isolate: { compaction: true }, config: [
         { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic' },
@@ -91,7 +112,7 @@ export async function dshBrain (ctx, options) {
       }
       for (const bot of wanted.values()) {
         bots.set(bot.name, bot)
-        const key = JSON.stringify([persona(bot, options.title), bot.display, bot.model ?? null, bot.computers !== false])
+        const key = JSON.stringify([personaOf(bot), bot.display, bot.model ?? null, bot.computers !== false])
         const made = presets.get(bot.name)
         if (made?.key === key) continue
         if (made) {
@@ -126,17 +147,19 @@ export async function dshBrain (ctx, options) {
     },
 
     async reply ({ chat, bot: name, message, context, others = [], place = '', session = null, keep = () => {}, tools, sink,
-      signal, user }) {
+      signal, user, notes = null }) {
       await syncing
       const bot = bots.get(name)
       if (!bot) throw new Error('that bot is no longer on the hub')
       const { agent, sessionId } = await runner.agentFor({
         sessionId: session, prefix: 'hub', presetId: PRESET + bot.name,
-        toolDefinitions: [...CHAT_TOOL_DEFINITIONS, ...(bot.computers === false ? [] : options.toolDefinitions ?? [])],
+        toolDefinitions: [...CHAT_TOOL_DEFINITIONS, ...NOTE_TOOL_DEFINITIONS,
+          ...(bot.computers === false ? [] : options.toolDefinitions ?? [])],
         model: bot.model, cwd: workspace, permission: options.permission, title: `${bot.display} · ${user.name}'s chats`,
       })
       if (!sessions.has(bot.name)) sessions.set(bot.name, new Set())
       sessions.get(bot.name).add(sessionId)
+      if (notes) notesOf.set(sessionId, notes)
       keep(sessionId)
       const text = messageText({ message, context, others, place, solo: !others.length })
       const reply = await runner.turn({
@@ -153,12 +176,16 @@ export async function dshBrain (ctx, options) {
     },
 
     /** A bot forgot someone: its session with them is let go (a new one starts on its next turn). */
-    async forgetSession (sessionId) { await runner.forget(sessionId) },
+    async forgetSession (sessionId) {
+      notesOf.delete(sessionId)
+      await runner.forget(sessionId)
+    },
 
     async close () {
       await syncing
       runner.close()
       for (const made of presets.values()) { try { await made.off() } catch { /* unloading */ } }
+      try { offNotes?.() } catch { /* unloading */ }
     },
   }
 }

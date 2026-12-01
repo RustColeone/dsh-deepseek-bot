@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { CHATS_PERSONA, CHAT_TOOL_DEFINITIONS } from '../lib/chat-tools.js'
+import { NOTES_VARIABLE, NOTE_TOOL_DEFINITIONS, literal, notesText } from '../lib/notes.js'
 import { agentRunner } from './runner.js'
 
 const PRESET = 'dsh-hub-node-'
@@ -39,9 +40,9 @@ function localTools () {
 const here = () => `${os.hostname()} (${process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux'}, ` +
   `${process.platform === 'win32' ? 'PowerShell' : 'bash'})`
 
-function botPersona (bot, { inbox }) {
+function botPersona (bot, { inbox, withNotes = false }) {
   return [
-    bot.prompt || `You are ${bot.display}, an assistant people chat with from their hub's chat page.`,
+    literal(bot.prompt || '') || `You are ${bot.display}, an assistant people chat with from their hub's chat page.`,
     '',
     `You live on ${here()}, one of the owner's computers, and you work on it directly: its shell, its files and the ` +
     'web. This is a chat, not a coding session: answer like a person in a messaging app, naturally and briefly, in the ' +
@@ -52,6 +53,8 @@ function botPersona (bot, { inbox }) {
     'approve some of what you do. Never say you ran or saw something you did not.',
     '',
     CHATS_PERSONA,
+    // its notes about the person it is talking with (kept on the hub), filled in for each model call
+    ...(withNotes ? ['', `{{${NOTES_VARIABLE}}}`] : []),
   ].join('\n')
 }
 
@@ -90,6 +93,16 @@ export async function nodeBrain (ctx, options) {
   const runner = await agentRunner(ctx, { createUserMessage: options.createUserMessage, model: options.model, log })
   const presets = new Map() // preset id -> off()
   const talked = new Map() // bot name -> its sessions this brain has run (an edit lets their live agents go)
+
+  // A bot's notes about the person its session is with, as the hub sent them with the turn (and as its note tools left
+  // them): a prompt variable, filled in for each model call. Without DSH's system prompt service, the personas leave it out.
+  const notesOf = new Map() // session id -> its notes' text
+  let offNotes = null
+  try {
+    offNotes = ctx.systemPrompt?.variable?.(NOTES_VARIABLE, context =>
+      notesOf.get(context?.session?.id ?? context?.agent?.session?.id) ?? '') ?? null
+  } catch (error) { log('notes_variable_failed', { error: String(error?.message || error) }) }
+  options = { ...options, withNotes: Boolean(offNotes) }
 
   const fromConfig = (options.bots || []).map(bot => ({ ...bot, name: bot.name || slug(bot.display), own: true }))
   let added = []
@@ -158,25 +171,36 @@ export async function nodeBrain (ctx, options) {
     },
 
     /** A bot's reply (mode 'reply') or a task (mode 'task'). Resolves { text, session }. */
-    async run ({ mode, bot: name, session, text, sink, signal, approve, postFile, lookup }) {
+    async run ({ mode, bot: name, session, text, notes = null, sink, signal, approve, postFile, lookup }) {
       const bot = mode === 'reply' ? all().find(item => item.name === name) : null
       if (mode === 'reply' && !bot) throw new Error(`no bot ${name} lives here`)
       const { agent, sessionId } = await runner.agentFor({
         sessionId: session, prefix: mode === 'reply' ? 'hub-bot' : 'hub-task', presetId: bot ? PRESET + bot.name : WORKER,
-        toolDefinitions: bot ? [SEND_FILE, ...CHAT_TOOL_DEFINITIONS] : [SEND_FILE], cwd: workspace, permission: options.permission,
+        toolDefinitions: bot ? [SEND_FILE, ...CHAT_TOOL_DEFINITIONS, ...NOTE_TOOL_DEFINITIONS] : [SEND_FILE],
+        cwd: workspace, permission: options.permission,
         title: bot ? `${bot.display} · chats from the hub` : `Task from the hub: ${text.split('\n')[0].slice(0, 60)}`,
       })
       if (bot) {
         if (!talked.has(bot.name)) talked.set(bot.name, new Set())
         talked.get(bot.name).add(sessionId)
       }
+      // its notes about this person, as the hub keeps them (an older hub sends none)
+      const person = notes?.person
+      if (bot && Array.isArray(notes?.list)) notesOf.set(sessionId, notesText(person, notes.list))
       const tools = [{ ...SEND_FILE, run: async ({ path: where }) => {
         const sent = await postFile(where)
         return { posted: true, name: sent.file?.name, size: sent.size }
       } }]
-      // a bot looks back at its chats on the hub, which keeps them
+      // a bot looks back at its chats on the hub, which keeps them, and writes its notes there
       if (bot && lookup) {
         for (const tool of CHAT_TOOL_DEFINITIONS) tools.push({ ...tool, run: args => lookup(tool.name, args) })
+        for (const tool of NOTE_TOOL_DEFINITIONS) {
+          tools.push({ ...tool, run: async args => {
+            const result = await lookup(tool.name, args)
+            if (Array.isArray(result?.notes)) notesOf.set(sessionId, notesText(person, result.notes)) // the next call has them
+            return result
+          } })
+        }
       }
       const reply = await runner.turn({ agent, text, sink, signal, tools, approve,
         busy: bot ? `${bot.display} is still busy with the last message.` : 'that task is still running' })
@@ -186,6 +210,7 @@ export async function nodeBrain (ctx, options) {
     async close () {
       runner.close()
       for (const off of presets.values()) { try { await off() } catch { /* unloading */ } }
+      try { offNotes?.() } catch { /* unloading */ }
     },
   }
 }

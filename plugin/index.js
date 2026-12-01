@@ -60,8 +60,9 @@ import { nodeBrain } from './node-brain.js'
 export const name = 'dsh-hub'
 export const inject = []
 
-const HUB_SERVICES = ['agents', 'agentPresets', 'tools', 'approval', 'sessionQuery', 'agentDefaultModel', 'llm']
-const NODE_SERVICES = ['agents', 'agentPresets', 'approval', 'sessionQuery', 'agentDefaultModel']
+// (systemPrompt: a bot's notes about the person it talks with are a prompt variable, lib/notes.js)
+const HUB_SERVICES = ['agents', 'agentPresets', 'tools', 'approval', 'sessionQuery', 'agentDefaultModel', 'llm', 'systemPrompt']
+const NODE_SERVICES = ['agents', 'agentPresets', 'approval', 'sessionQuery', 'agentDefaultModel', 'systemPrompt']
 
 async function home () {
   try {

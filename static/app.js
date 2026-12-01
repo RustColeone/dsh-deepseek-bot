@@ -185,8 +185,52 @@
     me.append(face, text);
     you.append(me);
     list.append(you);
+    renderNotes();
     renderComputers();
   }
+
+  // ---- a bot's notes about you: in its own chat, what it keeps however long your chats get ---------------
+  const notesFor = new Map(); // bot name -> [{ id, text }], as the hub last said
+  function renderNotes() {
+    const bot = ownBot(chatOf(state.current));
+    $("#notes").hidden = !bot;
+    if (!bot) return;
+    if (!notesFor.has(bot.name)) { notesFor.set(bot.name, null); transmit({ type: "notes", bot: bot.name }); }
+    const notes = notesFor.get(bot.name);
+    $("#notes-title").textContent = `${bot.display}'s notes about you`;
+    const list = $("#note-list");
+    list.replaceChildren();
+    if (!notes) return;
+    if (!notes.length) {
+      list.append(make("li", "note-none", `None yet. ${bot.display} writes down what's worth keeping as you chat, or add one yourself.`));
+      return;
+    }
+    for (const note of notes) {
+      const item = make("li", "note");
+      const text = make("button", "note-text", note.text);
+      text.type = "button";
+      text.title = "Change it";
+      text.onclick = () => {
+        const changed = prompt(`Change this note of ${bot.display}'s:`, note.text);
+        if (changed != null && changed.trim() && changed.trim() !== note.text) {
+          transmit({ type: "notes", bot: bot.name, change: "write", id: note.id, text: changed.trim() });
+        }
+      };
+      const drop = make("button", "note-drop", "✕");
+      drop.type = "button";
+      drop.title = "Remove it";
+      drop.setAttribute("aria-label", `Remove: ${note.text}`);
+      drop.onclick = () => transmit({ type: "notes", bot: bot.name, change: "remove", id: note.id });
+      item.append(text, drop);
+      list.append(item);
+    }
+  }
+  $("#add-note").onclick = () => {
+    const bot = ownBot(chatOf(state.current));
+    if (!bot) return;
+    const text = prompt(`A note for ${bot.display} to keep about you:`);
+    if (text && text.trim()) transmit({ type: "notes", bot: bot.name, change: "write", text: text.trim() });
+  };
 
   const gpuText = (info) => (info?.gpus || []).map((gpu) => gpu.name).join(", ");
   function renderComputers() {
@@ -363,8 +407,8 @@
   }
   /** What a bot remembers of you is one session for all your chats with it: forgetting starts a new one. */
   function forget(bot) {
-    if (confirm(`${bot.display} forgets everything from your chats with it, here and in groups, and starts fresh. ` +
-      "The chats stay, and it can still look back at them when asked.")) {
+    if (confirm(`${bot.display} forgets everything from your chats with it, here and in groups, and its notes about ` +
+      "you, and starts fresh. The chats stay, and it can still look back at them when asked.")) {
       transmit({ type: "forget_bot", bot: bot.name });
     }
   }
@@ -624,6 +668,7 @@
       state.progress = new Map(s.progress.map((run) => [run.run_id, run]));
       $("#user-name").textContent = s.user.name;
       $("#user-face").textContent = [...s.user.name][0]?.toUpperCase() ?? "";
+      notesFor.clear(); // (read again: they may have changed while this page was away)
       for (const pending of state.pending.splice(0)) state.ws.send(JSON.stringify(pending));
       if (!state.conversations.some((chat) => chat.id === state.current)) { open(s.default); return; }
       renderChats();
@@ -657,6 +702,9 @@
       if (event.conversation === state.current && reopen) chatWith(reopen);
       else if (event.conversation === state.current) open(state.conversations[0]?.id || "");
       else renderChats();
+    } else if (event.type === "notes") {
+      notesFor.set(event.bot, event.notes);
+      if (ownBot(chatOf(state.current))?.name === event.bot) renderNotes();
     } else if (event.type === "forgotten") {
       const bot = state.bots.find((item) => item.name === event.bot);
       toast(`${bot?.display || "It"} starts fresh with you.`);

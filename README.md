@@ -61,14 +61,14 @@ account; a bot living on the ROG thinks on the ROG's.
 In the DSH desktop app: **Plugins → Add plugin**, and give it this address, which needs nothing else on the computer:
 
 ```
-https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.1.tar.gz
+https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.2.tar.gz
 ```
 
 Or on the command line (the desktop app's is
 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`, and it brings its own Node):
 
 ```
-dsh plugin --profile desktop add https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.1.tar.gz
+dsh plugin --profile desktop add https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.2.tar.gz
 ```
 
 A release's address never changes what it installs; a newer release is installed by removing this one and adding
@@ -139,8 +139,15 @@ comes from, and the answer goes back there. The session is not exactly the chats
 messages reach a bot only when it is its turn there, and DSH compacts the session as it grows. The chats themselves are
 kept word for word on the hub, and a bot looks back at them with `chat_search` and `chat_read`. It only sees chats it
 is in, and only yours. A bot answers one message at a time, so a message in one chat waits while it answers in
-another. In a bot's own chat, the menu has *🧠 Forget what it knows* (a new session; the chats stay) and *🧹 Start over*
-(the chat's messages go; what the bot remembers stays).
+another.
+
+**Notes.** What must survive however long the chats get, a bot writes down: a fact about you, a preference, a plan with
+its date, a promise (`note_write`, `note_remove`). Its notes about you are kept on the hub, per bot and person, for a bot
+living on a computer too, and they are in its system prompt on every model call, which compaction never reaches. In a
+bot's own chat, *In this chat* shows its notes about you: add, change or remove them there.
+
+In a bot's own chat, the menu has *🧠 Forget what it knows* (a new session and no notes; the chats stay) and
+*🧹 Start over* (the chat's messages go; what the bot remembers stays).
 
 A fresh hub starts with one bot, DeepSeek. Bots listed in the hub profile's config (`bots:`) show on the page too,
 locked: only their picture changes there. An edited bot's next answer, in every chat, is the new one's; its chats
@@ -198,6 +205,7 @@ If you're locked out, run `node bin/dsh-hub.js password <name>` on the hub's com
 | [`lib/hub.js`](lib/hub.js) | Chats, who answers (`@mentions`, everyone, hand-offs), streaming, approval and job cards |
 | [`lib/tools.js`](lib/tools.js) | The computer tools any brain gets: `computers_list`, `computer_run`, `computer_send_file`, `computer_get_file`, `computer_job`, `computer_job_cancel` |
 | [`lib/chat-tools.js`](lib/chat-tools.js) | A bot's look back at its chats with a person: `chat_search`, `chat_read` |
+| [`lib/notes.js`](lib/notes.js) | A bot's notes about a person: `note_write`, `note_remove`, and their text in its system prompt |
 | [`lib/nodes.js`](lib/nodes.js) | The hub's side of the nodes: pairing, enrolment, connections, jobs |
 | [`lib/node-agent.js`](lib/node-agent.js) | A node: connects out, describes itself (GPUs, tools), runs commands within its own policy |
 | [`lib/bots.js`](lib/bots.js) | The hub's bots: made on the page or the config's, checked, and who may chat with them |

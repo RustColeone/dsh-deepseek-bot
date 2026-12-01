@@ -194,8 +194,8 @@ test('a bot thinks with its own model, may be kept off the computers, and an edi
     user: { name: 'leo', role: 'owner' }, session: chat.session, keep: id => { chat.session = id } })
   const first = await ask('hi')
   assert.equal(first.data.model, 'gemini-3-pro')
-  // kept off the computers: its agent has no computer tools, only its look back at its chats
-  assert.deepEqual(ctx.calls.tools, ['chat_search', 'chat_read'])
+  // kept off the computers: its agent has no computer tools, only its look back at its chats and its notes
+  assert.deepEqual(ctx.calls.tools, ['chat_search', 'chat_read', 'note_write', 'note_remove'])
 
   // edited: a fresh preset, and its live agent let go, so the next answer resumes with what it is now
   const registered = ctx.calls.presets.length
@@ -254,4 +254,34 @@ test("a node's own agents: its bots (kept across restarts), tasks, and posting f
   assert.deepEqual(again.bots().map(item => item.name), ['rog'])
   await assert.rejects(again.remove('rog'), /own config/)
   fs.rmSync(folder, { recursive: true, force: true })
+})
+
+test('a bot\'s notes about the person end its system prompt, each session its own person\'s', async () => {
+  const ctx = fakeDsh()
+  const variables = new Map()
+  ctx.systemPrompt = { variable (name, provider) { variables.set(name, provider); return () => variables.delete(name) } }
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-hub-brain-'))
+  const brain = await dshBrain(ctx, { title: 'Hub', workspace, createUserMessage })
+  await brain.sync([{ name: 'mochi', display: 'Mochi', prompt: 'You are Mochi. Say {{hello}} like this.', computers: false }])
+  const prefix = ctx.calls.presets.at(-1).plugins[0].config.prefix
+  assert.match(prefix, /Say \{ \{hello\} \} like this\./) // a personality's braces are not a prompt variable
+  assert.match(prefix, /\n\{\{dsh_hub_notes\}\}$/)
+
+  const turn = async (user, notes) => {
+    let kept = null
+    await brain.reply({ chat: { id: `c-${user}`, title: 'c', state: {} }, bot: 'mochi', message: { text: 'hi', sender: user, files: [] },
+      context: [], tools: [], sink: sink(), signal: new AbortController().signal, user: { name: user, role: 'owner' },
+      keep: id => { kept = id }, notes: () => notes })
+    return kept
+  }
+  const leo = await turn('leo', 'Your notes about leo: likes tea')
+  const ann = await turn('ann', 'Your notes about ann: likes coffee')
+  const notes = variables.get('dsh_hub_notes')
+  assert.equal(notes({ session: { id: leo } }), 'Your notes about leo: likes tea')
+  assert.equal(notes({ session: { id: ann } }), 'Your notes about ann: likes coffee')
+  assert.equal(notes({ agent: { session: { id: leo } } }), 'Your notes about leo: likes tea') // as other DSH versions hand it
+  assert.equal(notes({}), '') // a session not of the hub's: nothing
+  await brain.close()
+  assert.equal(variables.size, 0)
+  fs.rmSync(workspace, { recursive: true, force: true })
 })
