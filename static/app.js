@@ -153,10 +153,12 @@
       member.title = members.length > 1 ? `Mention @${bot.display}` : bot.description || "";
       if (busy.has(bot.display)) member.classList.add("is-typing");
       const face = make("div", "member-face");
-      face.append(avatar(bot.display), make("span", "presence"));
+      face.append(avatar(bot.display), presence(bot));
+      const status = statusOf(bot);
       const text = make("div", "member-text");
       text.append(make("div", "member-name", bot.display),
-        make("div", "member-status", busy.has(bot.display) ? "working…" : bot.home && !bot.online ? `offline · lives on ${bot.home}` : bot.description || "here"));
+        make("div", "member-status", busy.has(bot.display) ? "working…" : status === "busy" ? "working in another chat…"
+          : status === "offline" ? `offline · lives on ${bot.home}` : bot.description || "here"));
     if (bot.home && !bot.online) member.classList.add("is-offline");
       member.append(face, text);
       member.onclick = () => { if (members.length > 1) mention(bot.display); if (level() === "narrow") setPanel("members", false); };
@@ -220,7 +222,32 @@
     const members = botsOf(chat);
     const holder = make("span", `faces${members.length === 1 ? " is-one" : ""}`);
     for (const bot of members.slice(0, 3)) holder.append(avatar(bot.display));
+    if (members.length === 1) holder.append(presence(members[0])); // a bot's own chat: how it is
     return holder;
+  }
+
+  // ---- a bot's dot: yellow while it works on something of yours, green when it is there, gray when its computer is off
+  const busyBots = () => new Set([...state.progress.values()].map((run) => run.bot || botByDisplay(run.speaker)?.name).filter(Boolean));
+  function statusOf(bot) {
+    if (busyBots().has(bot.name)) return "busy";
+    return bot.home && !bot.online ? "offline" : "online";
+  }
+  function presence(bot) {
+    const status = statusOf(bot);
+    const dot = make("span", `presence is-${status}`);
+    dot.title = status === "busy" ? "working on something" : status === "offline" ? `offline · lives on ${bot.home}` : "online";
+    return dot;
+  }
+  // progress streams many times a second: the dots are drawn again only when who is busy changes
+  let busyBefore = "";
+  function dotsChanged() {
+    const now = [...busyBots()].sort().join(",");
+    if (now === busyBefore) return;
+    busyBefore = now;
+    renderChats();
+    renderMembers();
+    renderHeader();
+    if (!$("#picker").hidden) renderContacts();
   }
   function lastLine(chat) {
     const last = chat.last;
@@ -645,12 +672,15 @@
       window.hubSettings?.refresh();
       renderMembers();
       renderChats();
+      if (!$("#picker").hidden) renderContacts();
     } else if (event.type === "progress") {
       state.progress.set(event.run_id, event);
       renderTyping();
+      dotsChanged();
     } else if (event.type === "progress_clear") {
       state.progress.delete(event.run_id);
       renderTyping();
+      dotsChanged();
     } else if (event.type === "error") {
       toast(event.text);
     } else if (event.type === "ack" && !event.ok) {
@@ -877,9 +907,12 @@
       row.type = "button";
       row.setAttribute("role", "listitem");
       const text = make("span", "contact-text");
-      const about = [bot.home ? `on ${bot.home}` : "", bot.description || ""].filter(Boolean).join(" · ");
+      // (a bot on a computer: its description says where it lives)
+      const about = bot.description || (bot.home ? `lives on ${bot.home}` : "");
       text.append(make("span", "contact-name", bot.display), make("span", "contact-about", about));
-      row.append(avatar(bot.display), make("span", "contact-check", "✓"), text);
+      const face = make("span", "contact-face");
+      face.append(avatar(bot.display), presence(bot));
+      row.append(face, make("span", "contact-check", "✓"), text);
       pickable(row, bot.name);
       list.append(row);
     }
@@ -918,7 +951,7 @@
     row.addEventListener("contextmenu", (event) => event.preventDefault());
     row.addEventListener("click", (event) => {
       if (held) { held = false; return; }
-      if (chosen.size || event.target.closest(".avatar")) { pick(); return; }
+      if (chosen.size || event.target.closest(".contact-face")) { pick(); return; }
       hideContacts();
       chatWith(name);
     });

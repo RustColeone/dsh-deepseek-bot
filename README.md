@@ -61,14 +61,14 @@ account; a bot living on the ROG thinks on the ROG's.
 In the DSH desktop app: **Plugins → Add plugin**, and give it this address, which needs nothing else on the computer:
 
 ```
-https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.0.tar.gz
+https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.1.tar.gz
 ```
 
 Or on the command line (the desktop app's is
 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`, and it brings its own Node):
 
 ```
-dsh plugin --profile desktop add https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.0.tar.gz
+dsh plugin --profile desktop add https://github.com/RustColeone/dsh-deepseek-bot/archive/refs/tags/v0.3.1.tar.gz
 ```
 
 A release's address never changes what it installs; a newer release is installed by removing this one and adding
@@ -129,7 +129,9 @@ The owner makes and changes the bots on the page: ⚙️ Settings → **Bots**. 
 **A bot is a contact.** **Contacts**, at the top of the chats, lists them. Tap one to open its own chat, one per bot and
 person: it goes by the bot's name, and *Start over* in its menu clears it. Hold one, or tap its picture, to pick several,
 then **Group chat** makes a chat of them. The first row, **New contact**, makes a bot (the owner's), and its chat opens
-once it is made. Your account and ⚙️ Settings are at the foot of the chats.
+once it is made, wherever you chose for it to live. Your account and ⚙️ Settings are at the foot of the chats. A bot's
+dot is green when it is there, yellow while it works on something of yours, and gray when the computer it lives on is
+off.
 
 **What a bot remembers** is one DSH session per bot and person, for all your chats with it: its own chat and every
 group chat you share with it. So it knows in one chat what you told it in another. Each message says which chat it
